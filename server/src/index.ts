@@ -1,4 +1,5 @@
 import os from 'node:os';
+import path from 'node:path';
 import { createApp } from './app.js';
 
 function getLanIp(): string | null {
@@ -14,6 +15,12 @@ function getLanIp(): string | null {
 }
 
 async function main() {
+  try {
+    // Settings for this computer only, such as which Claude account to use. See the README.
+    process.loadEnvFile(path.join(import.meta.dirname, '..', '..', 'data', '.env'));
+  } catch {
+    // It's optional.
+  }
   const ctx = createApp();
   await ctx.ready;
 

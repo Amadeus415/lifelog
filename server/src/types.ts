@@ -22,6 +22,9 @@ export type ItemSort = (typeof ITEM_SORTS)[number];
 export const PHOTO_LOOKS = ['clean', 'original'] as const;
 export type PhotoLook = (typeof PHOTO_LOOKS)[number];
 
+/** 'working' while a new item is being cleaned up and tagged; 'failed' if it still needs details. */
+export type IntakeState = 'working' | 'failed' | null;
+
 export interface PhotoDTO {
   id: string;
   itemId: string | null;
@@ -85,6 +88,8 @@ export interface ItemDTO {
   sections: SectionRefDTO[];
   kits: KitRefDTO[];
   isDemo: boolean;
+  intake: IntakeState;
+  intakeError: string;
   createdAt: string;
   updatedAt: string;
 }

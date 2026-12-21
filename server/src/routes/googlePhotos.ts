@@ -1,6 +1,9 @@
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import type { GooglePhotosService } from '../services/googlePhotos.js';
+import type { IntakeService } from '../services/intake.js';
+import type { ItemService } from '../services/items.js';
+import type { MediaService } from '../services/media.js';
 import { SEASONS } from '../types.js';
 
 const SaveConfigSchema = z.object({
@@ -147,7 +150,12 @@ function renderCallbackPage(result: { ok: boolean; email?: string | null; error?
 </html>`;
 }
 
-export function createGooglePhotosRouter(googlePhotos: GooglePhotosService): Router {
+export function createGooglePhotosRouter(
+  googlePhotos: GooglePhotosService,
+  items: ItemService,
+  media: MediaService,
+  intake: IntakeService,
+): Router {
   const router = Router();
 
   router.get('/status', (req, res) => {
@@ -264,7 +272,16 @@ export function createGooglePhotosRouter(googlePhotos: GooglePhotosService): Rou
     try {
       const parsed = ImportMediaSchema.parse(req.body);
       const result = await googlePhotos.importSelectedPhotos(String(req.params.sessionId), parsed);
-      res.status(201).json(result);
+      if (parsed.mode === 'attach_to_item') {
+        for (const photo of result.photos) await media.cleanUp(photo.id);
+      } else {
+        for (const item of result.items) intake.start(item.id);
+      }
+      res.status(201).json({
+        ...result,
+        items: result.items.map((item) => items.getById(item.id)),
+        photos: result.photos.map((photo) => media.getById(photo.id)),
+      });
     } catch (err) {
       next(err);
     }

@@ -3,6 +3,7 @@ import type { AppConfig } from '../config.js';
 import type { DB } from '../db/database.js';
 import { badRequest, HttpError, notFound } from '../middleware/error.js';
 import type { ItemDTO, PhotoDTO, Season } from '../types.js';
+import { PLACEHOLDER_TITLE } from './intake.js';
 import type { ItemService } from './items.js';
 import type { MediaService } from './media.js';
 
@@ -136,18 +137,6 @@ function parseGoogleDurationMs(duration: unknown, fallbackMs: number): number {
   if (!match) return fallbackMs;
   const ms = Math.round(Number(match[1]) * 1000);
   return Number.isFinite(ms) && ms > 0 ? ms : fallbackMs;
-}
-
-function titleFromFilename(filename: string): string {
-  const withoutExt = filename.replace(/\.[^/.]+$/, '');
-  const cleaned = withoutExt
-    .replace(/^PXL_\d{8}_\d+/i, '')
-    .replace(/^IMG[_-]?\d+/i, '')
-    .replace(/^DSC[_-]?\d+/i, '')
-    .replace(/[_-]+/g, ' ')
-    .trim();
-  if (!cleaned) return '';
-  return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
 }
 
 function maskClientId(clientId: string): string {
@@ -631,10 +620,7 @@ export class GooglePhotosService {
         createdPhotos.push(photo);
         photoIds.push(photo.id);
       }
-      const fallbackTitle =
-        input.title?.trim() ||
-        titleFromFilename(downloaded[0]!.record.filename) ||
-        'Imported photo';
+      const fallbackTitle = input.title?.trim() || PLACEHOLDER_TITLE;
 
       const item = this.items.create({
         title: fallbackTitle,
@@ -656,8 +642,7 @@ export class GooglePhotosService {
           originalName: d.record.filename,
         });
         createdPhotos.push(photo);
-        const itemTitle =
-          d.title?.trim() || titleFromFilename(d.record.filename) || 'Untitled item';
+        const itemTitle = d.title?.trim() || PLACEHOLDER_TITLE;
         const item = this.items.create({
           title: itemTitle,
           notes: input.notes ?? '',

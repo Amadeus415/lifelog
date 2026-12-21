@@ -233,6 +233,7 @@ describe('Google Photos Picker Integration API', () => {
       dataDir: tmpDir,
       dbPath: path.join(tmpDir, 'test.db'),
       autoSeed: false,
+      claudeBin: '',
       googleClientId: '',
       googleClientSecret: '',
       fetchImpl: mockFetch,

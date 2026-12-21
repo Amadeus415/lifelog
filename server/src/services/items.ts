@@ -3,6 +3,7 @@ import type { DB } from '../db/database.js';
 import { nowIso, runInTransaction } from '../db/database.js';
 import { badRequest, notFound } from '../middleware/error.js';
 import type {
+  IntakeState,
   ItemDTO,
   ItemSort,
   ItemStatus,
@@ -29,6 +30,8 @@ interface ItemRow {
   tags_json: string;
   primary_photo_id: string | null;
   is_demo: number;
+  intake: string;
+  intake_error: string;
   created_at: string;
   updated_at: string;
 }
@@ -389,6 +392,9 @@ export class ItemService {
           id,
         );
 
+      // Naming it by hand settles an item that couldn't be filled in from its photo.
+      if (input.title !== undefined && current.intake === 'failed') this.setIntake(id, null);
+
       if (input.sectionIds !== undefined) {
         const resolved = this.sections.resolveSectionIds(input.sectionIds);
         this.db.prepare('DELETE FROM item_sections WHERE item_id = ?').run(id);
@@ -541,6 +547,16 @@ export class ItemService {
     return { affected };
   }
 
+  setIntake(id: string, state: IntakeState, error = ''): void {
+    this.db.prepare('UPDATE items SET intake = ?, intake_error = ? WHERE id = ?').run(state ?? '', error, id);
+  }
+
+  /** Items whose cleaning up and tagging was cut short, such as by a restart. */
+  listUnfinished(): string[] {
+    const rows = this.db.prepare("SELECT id FROM items WHERE intake = 'working' ORDER BY created_at").all();
+    return (rows as Array<{ id: string }>).map((row) => row.id);
+  }
+
   listAllTags(): Array<{ name: string; count: number }> {
     const rows = this.db
       .prepare("SELECT tags_json FROM items WHERE status != 'archived'")
@@ -640,6 +656,8 @@ export class ItemService {
         sections: sectionsByItem.get(row.id) ?? [],
         kits: kitsByItem.get(row.id) ?? [],
         isDemo: Boolean(row.is_demo),
+        intake: row.intake === 'working' || row.intake === 'failed' ? row.intake : null,
+        intakeError: row.intake_error,
         createdAt: row.created_at,
         updatedAt: row.updated_at,
       };

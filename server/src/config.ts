@@ -16,6 +16,8 @@ export interface AppConfig {
   /** Where the compiled photo helper is kept. */
   binDir: string;
   nativeDir: string;
+  /** The Claude Code command, used for tagging and advice. Empty turns AI off. */
+  claudeBin: string;
   seedAssetsDir: string;
   webDistDir: string;
   maxUploadBytes: number;
@@ -42,6 +44,7 @@ export function createConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     originalsDir: overrides.originalsDir ?? path.join(uploadsDir, 'originals'),
     binDir: overrides.binDir ?? path.join(dataDir, 'bin'),
     nativeDir: overrides.nativeDir ?? path.join(repoRoot, 'server', 'native'),
+    claudeBin: overrides.claudeBin ?? process.env.LIFELOG_CLAUDE_BIN ?? 'claude',
     seedAssetsDir: overrides.seedAssetsDir ?? path.join(repoRoot, 'server', 'seed-assets'),
     webDistDir: overrides.webDistDir ?? path.join(repoRoot, 'web', 'dist'),
     maxUploadBytes: overrides.maxUploadBytes ?? 25 * 1024 * 1024, // 25MB per image

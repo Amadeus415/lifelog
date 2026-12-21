@@ -98,4 +98,7 @@ export const ADDED_COLUMNS = [
   { table: 'photos', column: 'look', definition: "TEXT NOT NULL DEFAULT 'original'" },
   // How to clean it up: { box, worn, turn }.
   { table: 'photos', column: 'edit_json', definition: "TEXT NOT NULL DEFAULT '{}'" },
+  // 'working' while a new item is being cleaned up and tagged, 'failed' if tagging didn't happen.
+  { table: 'items', column: 'intake', definition: "TEXT NOT NULL DEFAULT ''" },
+  { table: 'items', column: 'intake_error', definition: "TEXT NOT NULL DEFAULT ''" },
 ];

@@ -32,6 +32,7 @@ describe('Lifelog REST API v1', () => {
       dataDir: tmpDir,
       dbPath: path.join(tmpDir, 'test.db'),
       autoSeed: false,
+      claudeBin: '',
     });
     await ctx.ready;
 

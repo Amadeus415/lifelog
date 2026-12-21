@@ -5,13 +5,17 @@ import { createConfig, type AppConfig } from './config.js';
 import { openDatabase, type DB } from './db/database.js';
 import { SeedManager } from './db/seed.js';
 import { errorHandler, notFound } from './middleware/error.js';
+import { createAiRouter } from './routes/ai.js';
 import { createGooglePhotosRouter } from './routes/googlePhotos.js';
+import { createIntakeRouter } from './routes/intake.js';
 import { createItemsRouter } from './routes/items.js';
 import { createKitsRouter } from './routes/kits.js';
 import { createPhotosRouter } from './routes/photos.js';
 import { createSectionsRouter } from './routes/sections.js';
 import { createSystemRouter } from './routes/system.js';
+import { Claude } from './services/claude.js';
 import { GooglePhotosService } from './services/googlePhotos.js';
+import { IntakeService } from './services/intake.js';
 import { ItemService } from './services/items.js';
 import { KitService } from './services/kits.js';
 import { MediaService } from './services/media.js';
@@ -29,6 +33,7 @@ export interface LifelogAppContext {
     kits: KitService;
     seeder: SeedManager;
     googlePhotos: GooglePhotosService;
+    intake: IntakeService;
   };
   ready: Promise<void>;
   close: () => void;
@@ -44,7 +49,10 @@ export function createApp(overrides: Partial<AppConfig> = {}): LifelogAppContext
   const seeder = new SeedManager(db, config, sections, items, kits, media);
   const googlePhotos = new GooglePhotosService(db, config, media, items);
 
-  const ready = seeder.ensureInitialSeed();
+  const claude = new Claude(db, config);
+  const intake = new IntakeService(items, media, sections, claude);
+
+  const ready = seeder.ensureInitialSeed().then(() => intake.resume());
 
   const app = express();
   app.disable('x-powered-by');
@@ -66,9 +74,11 @@ export function createApp(overrides: Partial<AppConfig> = {}): LifelogAppContext
   api.use('/', createSystemRouter(db, sections, items, kits, seeder));
   api.use('/sections', createSectionsRouter(sections));
   api.use('/photos', createPhotosRouter(media, items, config));
-  api.use('/items', createItemsRouter(items, media, config));
+  api.use('/', createAiRouter(claude));
+  api.use('/intake', createIntakeRouter(intake, config));
+  api.use('/items', createItemsRouter(items, media, intake, config));
   api.use('/kits', createKitsRouter(kits));
-  api.use('/integrations/google-photos', createGooglePhotosRouter(googlePhotos));
+  api.use('/integrations/google-photos', createGooglePhotosRouter(googlePhotos, items, media, intake));
 
   api.use((_req, _res, next) => {
     next(notFound('API endpoint not found'));
@@ -95,9 +105,10 @@ export function createApp(overrides: Partial<AppConfig> = {}): LifelogAppContext
     app,
     db,
     config,
-    services: { media, sections, items, kits, seeder, googlePhotos },
+    services: { media, sections, items, kits, seeder, googlePhotos, intake },
     ready,
     close: () => {
+      intake.stop();
       db.close();
     },
   };

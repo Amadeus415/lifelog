@@ -2,6 +2,7 @@ import { Router } from 'express';
 import multer from 'multer';
 import type { AppConfig } from '../config.js';
 import { badRequest } from '../middleware/error.js';
+import type { IntakeService } from '../services/intake.js';
 import type { ItemService } from '../services/items.js';
 import type { MediaService } from '../services/media.js';
 import {
@@ -50,6 +51,7 @@ function parseJsonOrCsvArray(raw: unknown): string[] {
 export function createItemsRouter(
   items: ItemService,
   media: MediaService,
+  intake: IntakeService,
   config: AppConfig,
 ): Router {
   const router = Router();
@@ -176,6 +178,11 @@ export function createItemsRouter(
     const parsed = UpdateItemSchema.parse(req.body);
     const item = items.update(req.params.id, parsed);
     res.json({ item });
+  });
+
+  // Look at the item's photos again and fill in whatever is still blank, in the background
+  router.post('/:id/fill-in', (req, res) => {
+    res.status(202).json({ item: intake.start(req.params.id) });
   });
 
   // Attach additional photos to an existing item directly
