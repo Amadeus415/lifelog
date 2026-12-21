@@ -12,6 +12,10 @@ export interface AppConfig {
   uploadsDir: string;
   displayDir: string;
   thumbsDir: string;
+  originalsDir: string;
+  /** Where the compiled photo helper is kept. */
+  binDir: string;
+  nativeDir: string;
   seedAssetsDir: string;
   webDistDir: string;
   maxUploadBytes: number;
@@ -35,6 +39,9 @@ export function createConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     uploadsDir,
     displayDir: overrides.displayDir ?? path.join(uploadsDir, 'display'),
     thumbsDir: overrides.thumbsDir ?? path.join(uploadsDir, 'thumbs'),
+    originalsDir: overrides.originalsDir ?? path.join(uploadsDir, 'originals'),
+    binDir: overrides.binDir ?? path.join(dataDir, 'bin'),
+    nativeDir: overrides.nativeDir ?? path.join(repoRoot, 'server', 'native'),
     seedAssetsDir: overrides.seedAssetsDir ?? path.join(repoRoot, 'server', 'seed-assets'),
     webDistDir: overrides.webDistDir ?? path.join(repoRoot, 'web', 'dist'),
     maxUploadBytes: overrides.maxUploadBytes ?? 25 * 1024 * 1024, // 25MB per image

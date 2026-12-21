@@ -19,11 +19,16 @@ export const ITEM_SORTS = [
 ] as const;
 export type ItemSort = (typeof ITEM_SORTS)[number];
 
+export const PHOTO_LOOKS = ['clean', 'original'] as const;
+export type PhotoLook = (typeof PHOTO_LOOKS)[number];
+
 export interface PhotoDTO {
   id: string;
   itemId: string | null;
   url: string;
   thumbUrl: string;
+  /** Which version is showing: cleaned up, or as it was taken. */
+  look: PhotoLook;
   originalName: string;
   mimeType: string;
   width: number;
@@ -232,4 +237,10 @@ export const UpdateKitItemEntrySchema = z.object({
   worn: z.boolean().optional(),
   packed: z.boolean().optional(),
   note: z.string().trim().max(240).optional(),
+});
+
+export const UpdatePhotoSchema = z.object({
+  look: z.enum(PHOTO_LOOKS).optional(),
+  /** Turns the photo this many degrees clockwise from how it shows now. */
+  turnBy: z.union([z.literal(90), z.literal(180), z.literal(270)]).optional(),
 });

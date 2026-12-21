@@ -4,6 +4,7 @@ import type { AppConfig } from '../config.js';
 import { badRequest } from '../middleware/error.js';
 import type { ItemService } from '../services/items.js';
 import type { MediaService } from '../services/media.js';
+import { UpdatePhotoSchema } from '../types.js';
 
 export function createPhotosRouter(
   media: MediaService,
@@ -74,6 +75,11 @@ export function createPhotosRouter(
 
   router.get('/:id', (req, res) => {
     res.json({ photo: media.getById(req.params.id) });
+  });
+
+  // Switch between the cleaned-up photo and the photo as taken, or turn it
+  router.patch('/:id', async (req, res) => {
+    res.json({ photo: await media.restyle(req.params.id, UpdatePhotoSchema.parse(req.body)) });
   });
 
   router.delete('/:id', (req, res) => {

@@ -61,7 +61,7 @@ export function createItemsRouter(
       files: 12,
     },
     fileFilter: (_req, file, cb) => {
-      if (file.mimetype.startsWith('image/')) {
+      if (file.mimetype.startsWith('image/') || /\.hei[cf]$/i.test(file.originalname)) {
         cb(null, true);
       } else {
         cb(badRequest(`File '${file.originalname}' is not an image`));
@@ -198,12 +198,9 @@ export function createItemsRouter(
 
         const saved = [];
         for (const file of files) {
-          saved.push(
-            await media.saveImageBuffer(file.buffer, {
-              originalName: file.originalname,
-              itemId,
-            }),
-          );
+          const photo = await media.saveImageBuffer(file.buffer, { originalName: file.originalname, itemId });
+          await media.cleanUp(photo.id);
+          saved.push(media.getById(photo.id));
         }
 
         res.status(201).json({

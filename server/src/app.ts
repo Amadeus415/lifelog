@@ -16,6 +16,7 @@ import { ItemService } from './services/items.js';
 import { KitService } from './services/kits.js';
 import { MediaService } from './services/media.js';
 import { SectionService } from './services/sections.js';
+import { Studio } from './services/studio.js';
 
 export interface LifelogAppContext {
   app: Express;
@@ -36,7 +37,7 @@ export interface LifelogAppContext {
 export function createApp(overrides: Partial<AppConfig> = {}): LifelogAppContext {
   const config = createConfig(overrides);
   const db = openDatabase(config.dbPath);
-  const media = new MediaService(db, config);
+  const media = new MediaService(db, config, new Studio(config));
   const sections = new SectionService(db);
   const items = new ItemService(db, media, sections);
   const kits = new KitService(db, items, sections);

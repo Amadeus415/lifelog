@@ -6,7 +6,11 @@ import type { AppConfig } from '../config.js';
 import type { DB } from '../db/database.js';
 import { nowIso } from '../db/database.js';
 import { badRequest, notFound } from '../middleware/error.js';
-import type { PhotoDTO } from '../types.js';
+import type { PhotoDTO, PhotoLook } from '../types.js';
+import type { PhotoEdit, Studio } from './studio.js';
+
+/** Left, top, right, bottom as fractions of a photo. */
+export type Bounds = [number, number, number, number];
 
 export interface PhotoRow {
   id: string;
@@ -20,6 +24,9 @@ export interface PhotoRow {
   size_bytes: number;
   sort_order: number;
   created_at: string;
+  original_filename: string | null;
+  look: PhotoLook;
+  edit_json: string;
 }
 
 export function mapPhotoRow(row: PhotoRow): PhotoDTO {
@@ -28,6 +35,7 @@ export function mapPhotoRow(row: PhotoRow): PhotoDTO {
     itemId: row.item_id,
     url: `/uploads/${row.filename}`,
     thumbUrl: `/uploads/${row.thumb_filename}`,
+    look: row.look,
     originalName: row.original_name,
     mimeType: row.mime_type,
     width: row.width,
@@ -42,9 +50,11 @@ export class MediaService {
   constructor(
     private readonly db: DB,
     private readonly config: AppConfig,
+    private readonly studio: Studio,
   ) {
     fs.mkdirSync(this.config.displayDir, { recursive: true });
     fs.mkdirSync(this.config.thumbsDir, { recursive: true });
+    fs.mkdirSync(this.config.originalsDir, { recursive: true });
   }
 
   async saveImageBuffer(
@@ -60,46 +70,10 @@ export class MediaService {
     }
 
     const id = crypto.randomUUID();
-    const displayRel = `display/${id}.webp`;
-    const thumbRel = `thumbs/${id}.webp`;
-    const displayAbs = path.join(this.config.uploadsDir, displayRel);
-    const thumbAbs = path.join(this.config.uploadsDir, thumbRel);
-
-    let width = 0;
-    let height = 0;
-    let sizeBytes = 0;
-
-    try {
-      const displayResult = await sharp(buffer, { failOn: 'none' })
-        .rotate() // Honors EXIF orientation from phone cameras
-        .resize({
-          width: 1600,
-          height: 1600,
-          fit: 'inside',
-          withoutEnlargement: true,
-        })
-        .webp({ quality: 86, effort: 4 })
-        .toFile(displayAbs);
-
-      width = displayResult.width;
-      height = displayResult.height;
-      sizeBytes = displayResult.size;
-
-      await sharp(buffer, { failOn: 'none' })
-        .rotate()
-        .resize({
-          width: 640,
-          height: 800,
-          fit: 'inside',
-          withoutEnlargement: true,
-        })
-        .webp({ quality: 82, effort: 4 })
-        .toFile(thumbAbs);
-    } catch {
-      this.safeUnlink(displayAbs);
-      this.safeUnlink(thumbAbs);
-      throw badRequest('Unsupported or corrupted image file');
-    }
+    const originalRel = `originals/${id}.webp`;
+    const original = await this.readPhoto(buffer);
+    await fs.promises.writeFile(this.file(originalRel), original);
+    const { displayRel, thumbRel, width, height, sizeBytes } = await this.render(id, original);
 
     const createdAt = nowIso();
     const itemId = options.itemId ?? null;
@@ -114,8 +88,8 @@ export class MediaService {
 
     this.db
       .prepare(
-        `INSERT INTO photos (id, item_id, filename, thumb_filename, original_name, mime_type, width, height, size_bytes, sort_order, created_at)
-         VALUES (?, ?, ?, ?, ?, 'image/webp', ?, ?, ?, ?, ?)`,
+        `INSERT INTO photos (id, item_id, filename, thumb_filename, original_name, mime_type, width, height, size_bytes, sort_order, created_at, original_filename)
+         VALUES (?, ?, ?, ?, ?, 'image/webp', ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         id,
@@ -128,6 +102,7 @@ export class MediaService {
         sizeBytes,
         sortOrder,
         createdAt,
+        originalRel,
       );
 
     if (itemId) {
@@ -143,11 +118,68 @@ export class MediaService {
   }
 
   getById(id: string): PhotoDTO {
-    const row = this.db.prepare('SELECT * FROM photos WHERE id = ?').get(id) as PhotoRow | undefined;
-    if (!row) {
-      throw notFound(`Photo ${id} not found`);
+    return mapPhotoRow(this.getRow(id));
+  }
+
+  /**
+   * Shows the cleaned-up version of a photo, always worked out afresh from the photo as taken.
+   * Returns where the item was found, or null when there was no clear subject and nothing changed.
+   */
+  async cleanUp(id: string, edit?: PhotoEdit): Promise<Bounds | null> {
+    const row = this.getRow(id);
+    const next = edit ?? (JSON.parse(row.edit_json) as PhotoEdit);
+    const clean = await this.studio.clean(await this.readOriginal(row), next);
+    if (clean) await this.show(row, clean.image, 'clean', next);
+    else if (next.turn) await this.showOriginal(id, next);
+    return clean?.bounds ?? null;
+  }
+
+  /** Goes back to the photo as taken. */
+  async showOriginal(id: string, edit?: PhotoEdit): Promise<void> {
+    const row = this.getRow(id);
+    const next = edit ?? (JSON.parse(row.edit_json) as PhotoEdit);
+    await this.show(row, await sharp(await this.readOriginal(row)).rotate(next.turn ?? 0).toBuffer(), 'original', next);
+  }
+
+  /** Changes which version shows, or turns it. */
+  async restyle(id: string, change: { look?: PhotoLook; turnBy?: number }): Promise<PhotoDTO> {
+    const row = this.getRow(id);
+    const edit = JSON.parse(row.edit_json) as PhotoEdit;
+    if (change.turnBy) edit.turn = ((edit.turn ?? 0) + change.turnBy) % 360;
+    if ((change.look ?? row.look) === 'original') await this.showOriginal(id, edit);
+    else if (!(await this.cleanUp(id, edit)) && !change.turnBy) {
+      throw badRequest('Couldn’t find a clear subject in this photo, so it stays as it is.');
     }
-    return mapPhotoRow(row);
+    return this.getById(id);
+  }
+
+  /** Part of a photo, saved as a photo of its own. */
+  async cutFrom(id: string, [left, top, right, bottom]: Bounds): Promise<PhotoDTO> {
+    const row = this.getRow(id);
+    const original = await this.readOriginal(row);
+    const { width, height } = await sharp(original).metadata();
+    const margin = 0.02 * Math.max((right - left) * width, (bottom - top) * height);
+    const x = Math.max(0, Math.round(left * width - margin));
+    const y = Math.max(0, Math.round(top * height - margin));
+    const crop = await sharp(original)
+      .extract({
+        left: x,
+        top: y,
+        width: Math.min(width - x, Math.round((right - left) * width + margin * 2)),
+        height: Math.min(height - y, Math.round((bottom - top) * height + margin * 2)),
+      })
+      .png()
+      .toBuffer();
+    return this.saveImageBuffer(crop, { originalName: row.original_name });
+  }
+
+  /** The photo as taken, at a size Claude sees without resizing, so its coordinates line up. */
+  async forClaude(id: string): Promise<{ jpeg: Buffer; width: number; height: number }> {
+    const { data, info } = await sharp(await this.readOriginal(this.getRow(id)))
+      .resize(1400, 1400, { fit: 'inside', withoutEnlargement: true })
+      .jpeg({ quality: 85 })
+      .toBuffer({ resolveWithObject: true });
+    return { jpeg: data, width: info.width, height: info.height };
   }
 
   listUnattached(): PhotoDTO[] {
@@ -158,13 +190,9 @@ export class MediaService {
   }
 
   deletePhoto(id: string): void {
-    const row = this.db.prepare('SELECT * FROM photos WHERE id = ?').get(id) as PhotoRow | undefined;
-    if (!row) {
-      throw notFound(`Photo ${id} not found`);
-    }
-
+    const row = this.getRow(id);
     this.db.prepare('DELETE FROM photos WHERE id = ?').run(id);
-    this.removeFiles(row.filename, row.thumb_filename);
+    this.removeFiles(row);
 
     if (row.item_id) {
       // If this was the primary photo, promote the next available photo
@@ -184,16 +212,79 @@ export class MediaService {
 
   deletePhotosForItem(itemId: string): void {
     const rows = this.db
-      .prepare('SELECT filename, thumb_filename FROM photos WHERE item_id = ?')
-      .all(itemId) as unknown as Array<{ filename: string; thumb_filename: string }>;
+      .prepare('SELECT * FROM photos WHERE item_id = ?')
+      .all(itemId) as unknown as PhotoRow[];
     for (const row of rows) {
-      this.removeFiles(row.filename, row.thumb_filename);
+      this.removeFiles(row);
     }
   }
 
-  private removeFiles(filename: string, thumbFilename: string): void {
-    this.safeUnlink(path.join(this.config.uploadsDir, filename));
-    this.safeUnlink(path.join(this.config.uploadsDir, thumbFilename));
+  private getRow(id: string): PhotoRow {
+    const row = this.db.prepare('SELECT * FROM photos WHERE id = ?').get(id) as PhotoRow | undefined;
+    if (!row) throw notFound(`Photo ${id} not found`);
+    return row;
+  }
+
+  private file(relative: string): string {
+    return path.join(this.config.uploadsDir, relative);
+  }
+
+  /** Upright, a sensible size, and in one format whatever came in. */
+  private async readPhoto(buffer: Buffer): Promise<Buffer> {
+    const convert = (input: Buffer) =>
+      sharp(input, { failOn: 'none' })
+        .rotate() // Honors EXIF orientation from phone cameras
+        .resize(2400, 2400, { fit: 'inside', withoutEnlargement: true })
+        .webp({ quality: 92, effort: 3 })
+        .toBuffer();
+    try {
+      return await convert(buffer);
+    } catch {
+      const decoded = await this.studio.decode(buffer);
+      if (!decoded) throw badRequest('Unsupported or corrupted image file');
+      return convert(decoded);
+    }
+  }
+
+  /** Photos added before originals were kept use what was stored then. */
+  private async readOriginal(row: PhotoRow): Promise<Buffer> {
+    if (row.original_filename) return fs.promises.readFile(this.file(row.original_filename));
+    const relative = `originals/${row.id}.webp`;
+    await fs.promises.copyFile(this.file(row.filename), this.file(relative));
+    this.db.prepare('UPDATE photos SET original_filename = ? WHERE id = ?').run(relative, row.id);
+    return fs.promises.readFile(this.file(relative));
+  }
+
+  /** Writes the display and thumbnail files. Names are never reused, because browsers cache them for good. */
+  private async render(id: string, image: Buffer, version = '') {
+    const displayRel = `display/${id}${version}.webp`;
+    const thumbRel = `thumbs/${id}${version}.webp`;
+    const { width, height, size } = await sharp(image)
+      .resize(1600, 1600, { fit: 'inside', withoutEnlargement: true })
+      .webp({ quality: 86, effort: 4 })
+      .toFile(this.file(displayRel));
+    await sharp(image)
+      .resize(640, 800, { fit: 'inside', withoutEnlargement: true })
+      .webp({ quality: 82, effort: 4 })
+      .toFile(this.file(thumbRel));
+    return { displayRel, thumbRel, width, height, sizeBytes: size };
+  }
+
+  private async show(row: PhotoRow, image: Buffer, look: PhotoLook, edit: PhotoEdit): Promise<void> {
+    const next = await this.render(row.id, image, `-${crypto.randomUUID().slice(0, 8)}`);
+    const { changes } = this.db
+      .prepare('UPDATE photos SET filename = ?, thumb_filename = ?, width = ?, height = ?, size_bytes = ?, look = ?, edit_json = ? WHERE id = ?')
+      .run(next.displayRel, next.thumbRel, next.width, next.height, next.sizeBytes, look, JSON.stringify(edit), row.id);
+    // Deleted in the meantime: don't leave the new files behind.
+    const stale = changes ? row : { filename: next.displayRel, thumb_filename: next.thumbRel };
+    this.safeUnlink(this.file(stale.filename));
+    this.safeUnlink(this.file(stale.thumb_filename));
+  }
+
+  private removeFiles(row: PhotoRow): void {
+    this.safeUnlink(this.file(row.filename));
+    this.safeUnlink(this.file(row.thumb_filename));
+    if (row.original_filename) this.safeUnlink(this.file(row.original_filename));
   }
 
   private safeUnlink(filePath: string): void {

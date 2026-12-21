@@ -89,3 +89,13 @@ CREATE INDEX IF NOT EXISTS idx_items_status ON items(status);
 CREATE INDEX IF NOT EXISTS idx_kits_type ON kits(type);
 CREATE INDEX IF NOT EXISTS idx_kit_items_item_id ON kit_items(item_id);
 `;
+
+/** Columns added after the first release, for databases that already exist. */
+export const ADDED_COLUMNS = [
+  // The photo as it was taken, before any cleaning up.
+  { table: 'photos', column: 'original_filename', definition: 'TEXT' },
+  // 'clean' when the shown version is the cleaned-up one.
+  { table: 'photos', column: 'look', definition: "TEXT NOT NULL DEFAULT 'original'" },
+  // How to clean it up: { box, worn, turn }.
+  { table: 'photos', column: 'edit_json', definition: "TEXT NOT NULL DEFAULT '{}'" },
+];
