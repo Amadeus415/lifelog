@@ -1,12 +1,15 @@
 import { ChevronLeft, ChevronRight, Heart, ImagePlus, LoaderCircle, Star, Trash2 } from 'lucide-react';
-import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useRef, useState, type ComponentProps, type Ref } from 'react';
 import { useCatalogue } from '../../hooks/useCatalogue';
+import { useGooglePhotos } from '../../hooks/useGooglePhotos';
 import { useUI } from '../../hooks/useUI';
 import type { Item, Photo as PhotoType } from '../../types';
 import { ACCEPTED_PHOTOS, usablePhotos } from '../../utils/photos';
 import { cx } from '../../utils/format';
 import { sectionIcon } from '../../utils/sections';
-import { IconButton } from '../ui/Button';
+import { GooglePhotosIcon } from '../google/GooglePhotosIcon';
+import { Button, IconButton } from '../ui/Button';
+import { Menu, MenuItem } from '../ui/Menu';
 import { Photo } from '../ui/Photo';
 
 export interface StageHandle {
@@ -24,7 +27,8 @@ interface PhotoStageProps {
 /** Swipe on touch, arrows on a laptop, double-tap to favorite. */
 export function PhotoStage({ item, ref, onStep, canStep }: PhotoStageProps) {
   const { addPhotos, removePhoto, updateItem } = useCatalogue();
-  const { confirm, toast } = useUI();
+  const { confirm, toast, openDialog } = useUI();
+  const googlePhotos = useGooglePhotos().status?.connected ?? false;
   const strip = useRef<HTMLDivElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const [index, setIndex] = useState(() => Math.max(0, item.photos.findIndex((p) => p.id === item.primaryPhotoId)));
@@ -67,6 +71,29 @@ export function PhotoStage({ item, ref, onStep, canStep }: PhotoStageProps) {
     requestAnimationFrame(() => show(first));
   };
 
+  const openPicker = () => picker.current?.click();
+  const openGooglePhotos = () => {
+    const first = photos.length;
+    openDialog({ type: 'google-photos', itemId: item.id, onImported: () => requestAnimationFrame(() => show(first)) });
+  };
+
+  const addButton = (props: ComponentProps<'button'>) => (
+    <button
+      type="button"
+      aria-label="Add photo"
+      title="Add photo"
+      disabled={uploading}
+      className={cx(
+        'flex shrink-0 items-center justify-center gap-2 text-[#13343b] transition hover:bg-white dark:text-white dark:hover:bg-white/15',
+        photos.length > 1 ? 'h-12 w-9 rounded-md' : 'h-10 rounded-full px-4 text-[0.8125rem] font-medium lg:h-9',
+      )}
+      {...props}
+    >
+      {uploading ? <LoaderCircle className="size-4 animate-spin" /> : <ImagePlus className="size-4" strokeWidth={1.9} />}
+      {photos.length === 1 && 'Add photo'}
+    </button>
+  );
+
   const remove = async (target: PhotoType) => {
     const ok = await confirm({ title: 'Delete this photo?', body: 'This can’t be undone.', confirmLabel: 'Delete photo' });
     if (ok && (await removePhoto(item.id, target.id))) {
@@ -107,14 +134,21 @@ export function PhotoStage({ item, ref, onStep, canStep }: PhotoStageProps) {
           ))}
         </div>
       ) : (
-        <button type="button" onClick={() => picker.current?.click()} className="grid size-full place-items-center text-ink-3 transition hover:text-ink">
-          <span className="flex flex-col items-center gap-4">
-            <Placeholder className="size-14" strokeWidth={1} />
-            <span className="flex items-center gap-2 font-medium">
-              <ImagePlus className="size-4" /> Add a photo
+        <>
+          <button type="button" onClick={openPicker} className="grid size-full place-items-center text-ink-3 transition hover:text-ink">
+            <span className="flex flex-col items-center gap-4">
+              <Placeholder className="size-14" strokeWidth={1} />
+              <span className="flex items-center gap-2 font-medium">
+                <ImagePlus className="size-4" /> Add a photo
+              </span>
             </span>
-          </span>
-        </button>
+          </button>
+          {googlePhotos && (
+            <Button icon={GooglePhotosIcon} onClick={openGooglePhotos} className="absolute top-[calc(50%+4.5rem)] left-1/2 -translate-x-1/2">
+              Google Photos
+            </Button>
+          )}
+        </>
       )}
 
       {burst > 0 && (
@@ -163,20 +197,18 @@ export function PhotoStage({ item, ref, onStep, canStep }: PhotoStageProps) {
                   <Photo src={p.thumbUrl} />
                 </button>
               ))}
-            <button
-              type="button"
-              aria-label="Add photo"
-              title="Add photo"
-              disabled={uploading}
-              onClick={() => picker.current?.click()}
-              className={cx(
-                'flex shrink-0 items-center justify-center gap-2 text-[#13343b] transition hover:bg-white dark:text-white dark:hover:bg-white/15',
-                photos.length > 1 ? 'h-12 w-9 rounded-md' : 'h-10 rounded-full px-4 text-[0.8125rem] font-medium lg:h-9',
-              )}
-            >
-              {uploading ? <LoaderCircle className="size-4 animate-spin" /> : <ImagePlus className="size-4" strokeWidth={1.9} />}
-              {photos.length === 1 && 'Add photo'}
-            </button>
+            {googlePhotos ? (
+              <Menu align="start" trigger={addButton}>
+                <MenuItem icon={ImagePlus} onSelect={openPicker}>
+                  From this device
+                </MenuItem>
+                <MenuItem icon={GooglePhotosIcon} onSelect={openGooglePhotos}>
+                  Google Photos
+                </MenuItem>
+              </Menu>
+            ) : (
+              addButton({ onClick: openPicker })
+            )}
           </div>
 
           <div className="flex shrink-0 gap-1.5">

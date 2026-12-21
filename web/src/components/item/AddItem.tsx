@@ -1,4 +1,4 @@
-import { Camera, ChevronDown, ImagePlus, Images, X } from 'lucide-react';
+import { Camera, ImagePlus, Images, X } from 'lucide-react';
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { useCatalogue } from '../../hooks/useCatalogue';
 import { useIsDesktop } from '../../hooks/useMediaQuery';
@@ -8,12 +8,13 @@ import type { Item, ItemFields } from '../../types';
 import { readFilters } from '../../utils/filter';
 import { cx, plural, titleFromFilename } from '../../utils/format';
 import { ACCEPTED_PHOTOS, usablePhotos } from '../../utils/photos';
+import { GooglePhotosIcon } from '../google/GooglePhotosIcon';
 import { SectionPills } from '../sections/SectionPills';
 import { Button } from '../ui/Button';
-import { Field, FieldGroup, Segmented } from '../ui/Controls';
+import { Disclosure, Field, FieldGroup, Segmented } from '../ui/Controls';
 import { Dialog, DialogBody, DialogFooter, DialogHeader, useCloseDialog } from '../ui/Dialog';
 import { TagInput } from '../ui/TagInput';
-import { ItemDetailFields } from './ItemFields';
+import { EMPTY_ITEM, ItemDetailFields } from './ItemFields';
 
 interface Shot {
   id: number;
@@ -22,9 +23,6 @@ interface Shot {
   title: string;
 }
 
-const EMPTY: ItemFields = {
-  title: '', notes: '', brand: '', color: '', size: '', weightGrams: null, season: 'all-season', tags: [], sectionIds: [],
-};
 const MAX_PER_ITEM = 12; // The server's limit for one request.
 const UNTITLED = 'Untitled item';
 
@@ -50,7 +48,7 @@ function Body({ initialFiles, onDirty }: { initialFiles: File[]; onDirty: (dirty
   const close = useCloseDialog();
   const { params } = useLocation();
   const { sections, tags, createItem } = useCatalogue();
-  const { toast, openItem } = useUI();
+  const { toast, openItem, openDialog } = useUI();
   const isDesktop = useIsDesktop();
 
   const [shots, setShots] = useState<Shot[]>(() => toShots(initialFiles));
@@ -61,7 +59,7 @@ function Body({ initialFiles, onDirty }: { initialFiles: File[]; onDirty: (dirty
   // Adding while looking at Hiking most likely means a hiking item.
   const [fields, setFields] = useState<ItemFields>(() => {
     const slugs = readFilters(params).sections;
-    return { ...EMPTY, sectionIds: sections.filter((s) => slugs.includes(s.slug)).map((s) => s.id) };
+    return { ...EMPTY_ITEM, sectionIds: sections.filter((s) => slugs.includes(s.slug)).map((s) => s.id) };
   });
   const change = (patch: Partial<ItemFields>) => setFields((f) => ({ ...f, ...patch }));
 
@@ -75,6 +73,10 @@ function Body({ initialFiles, onDirty }: { initialFiles: File[]; onDirty: (dirty
     const usable = usablePhotos(incoming, toast);
     setShots((current) => [...current, ...toShots(usable)]);
   };
+
+  // Opens on top, so changing your mind loses nothing; once photos are in, this form has done its job.
+  const openGooglePhotos = () =>
+    openDialog({ type: 'google-photos', initialSectionIds: fields.sectionIds, initialFields: fields, onImported: close });
 
   const saveOne = async (): Promise<Item | null> => {
     if (shots.length > MAX_PER_ITEM) {
@@ -110,7 +112,7 @@ function Body({ initialFiles, onDirty }: { initialFiles: File[]; onDirty: (dirty
     toast(`Added ${item.title}`, { action: { label: 'View', onClick: () => openItem(item.id) } });
     if (!another) return close();
     setShots([]);
-    setFields({ ...EMPTY, sectionIds: fields.sectionIds });
+    setFields({ ...EMPTY_ITEM, sectionIds: fields.sectionIds });
     setRound((n) => n + 1);
   };
 
@@ -140,7 +142,7 @@ function Body({ initialFiles, onDirty }: { initialFiles: File[]; onDirty: (dirty
           {batch ? (
             <BatchList shots={shots} onChange={setShots} onAdd={addFiles} disabled={saving !== null} />
           ) : (
-            <PhotoTray shots={shots} onChange={setShots} onAdd={addFiles} />
+            <PhotoTray shots={shots} onChange={setShots} onAdd={addFiles} onGooglePhotos={openGooglePhotos} />
           )}
         </div>
 
@@ -167,26 +169,17 @@ function Body({ initialFiles, onDirty }: { initialFiles: File[]; onDirty: (dirty
                   onChange={(e) => change({ title: e.target.value })}
                 />
               </Field>
-              <div>
-                <button
-                  type="button"
-                  aria-expanded={showDetails}
-                  onClick={() => setShowDetails((open) => !open)}
-                  className="flex h-9 items-center gap-1.5 rounded font-medium text-ink-2 hover:text-ink"
-                >
-                  <ChevronDown className={cx('size-4 transition-transform duration-200', !showDetails && '-rotate-90')} />
-                  Details
-                  {!showDetails && <span className="font-normal text-ink-3">brand, weight, season, tags, notes</span>}
-                </button>
-                {showDetails && (
-                  <div className="mt-3 space-y-4">
-                    <ItemDetailFields value={fields} onChange={change} />
-                    <FieldGroup label="Tags">
-                      <TagInput value={fields.tags} suggestions={tags} onChange={(next) => change({ tags: next })} />
-                    </FieldGroup>
-                  </div>
-                )}
-              </div>
+              <Disclosure
+                label="Details"
+                hint="brand, weight, season, tags, notes"
+                open={showDetails}
+                onToggle={() => setShowDetails((open) => !open)}
+              >
+                <ItemDetailFields value={fields} onChange={change} />
+                <FieldGroup label="Tags">
+                  <TagInput value={fields.tags} suggestions={tags} onChange={(next) => change({ tags: next })} />
+                </FieldGroup>
+              </Disclosure>
             </>
           )}
         </div>
@@ -260,7 +253,7 @@ interface TrayProps {
 }
 
 /** The first photo is the cover. Click or drag another into its place. */
-function PhotoTray({ shots, onChange, onAdd }: TrayProps) {
+function PhotoTray({ shots, onChange, onAdd, onGooglePhotos }: TrayProps & { onGooglePhotos: () => void }) {
   const source = usePhotoSource(onAdd);
   const dragging = useRef<number | null>(null);
 
@@ -292,6 +285,9 @@ function PhotoTray({ shots, onChange, onAdd }: TrayProps) {
             </Button>
             <Button icon={ImagePlus} onClick={source.openLibrary}>
               Choose photos
+            </Button>
+            <Button icon={GooglePhotosIcon} onClick={onGooglePhotos}>
+              Google Photos
             </Button>
           </div>
         </div>

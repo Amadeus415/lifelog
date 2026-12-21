@@ -6,6 +6,10 @@ import { parseWeight, weightInputValue } from '../../utils/format';
 import { SEASON_OPTIONS } from '../catalogue/FilterBar';
 import { ChoicePills, Field, FieldGroup } from '../ui/Controls';
 
+export const EMPTY_ITEM: ItemFields = {
+  title: '', notes: '', brand: '', color: '', size: '', weightGrams: null, season: 'all-season', tags: [], sectionIds: [],
+};
+
 type Details = Pick<ItemFields, 'brand' | 'color' | 'size' | 'weightGrams' | 'season' | 'notes'>;
 
 /** Everything about an item beyond its title, sections and tags. Shared by adding and editing. */

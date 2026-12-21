@@ -1,5 +1,8 @@
 import type {
   BulkAction,
+  GooglePhotosCredentials,
+  GooglePhotosImport,
+  GooglePhotosStatus,
   Item,
   ItemFields,
   ItemPatch,
@@ -7,11 +10,15 @@ import type {
   KitEntryPatch,
   KitFields,
   Photo,
+  PickedMedia,
+  PickerSession,
   Section,
   SectionFields,
 } from '../types';
 
 const BASE = '/api/v1';
+const GOOGLE_PHOTOS = '/integrations/google-photos';
+const pickerSession = (id: string) => `${GOOGLE_PHOTOS}/sessions/${encodeURIComponent(id)}`;
 
 export class ApiError extends Error {
   constructor(
@@ -114,6 +121,21 @@ export const api = {
       request<{ kit: Kit }>('DELETE', `/kits/${id}/items/${itemId}`).then((r) => r.kit),
     resetChecklist: (id: string) =>
       request<{ kit: Kit }>('POST', `/kits/${id}/reset-checklist`).then((r) => r.kit),
+  },
+
+  googlePhotos: {
+    status: () => request<GooglePhotosStatus>('GET', `${GOOGLE_PHOTOS}/status`),
+    saveCredentials: (credentials: GooglePhotosCredentials) =>
+      request<GooglePhotosStatus>('PUT', `${GOOGLE_PHOTOS}/config`, credentials),
+    authUrl: () => request<{ url: string; redirectUri: string }>('GET', `${GOOGLE_PHOTOS}/auth-url`).then((r) => r.url),
+    disconnect: () => request<GooglePhotosStatus>('DELETE', `${GOOGLE_PHOTOS}/connection`),
+    startSession: (maxItemCount: number) =>
+      request<{ session: PickerSession }>('POST', `${GOOGLE_PHOTOS}/sessions`, { maxItemCount }).then((r) => r.session),
+    session: (id: string) => request<{ session: PickerSession }>('GET', pickerSession(id)).then((r) => r.session),
+    endSession: (id: string) => request<void>('DELETE', pickerSession(id)),
+    media: (id: string) => request<PickedMedia>('GET', `${pickerSession(id)}/media`),
+    import: (id: string, body: GooglePhotosImport) =>
+      request<{ items: Item[]; photos: Photo[]; importedCount: number }>('POST', `${pickerSession(id)}/import`, body),
   },
 
   demo: {

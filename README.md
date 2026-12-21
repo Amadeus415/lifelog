@@ -40,6 +40,14 @@ npm start
 
 Both the dev server (`:5173`) and production server (`:3001`) bind to `0.0.0.0`. On startup, the server prints your local network URL (for example `http://192.168.1.42:3001` or `:5173` in dev). Open that URL in Safari/Chrome on your phone on the same Wi-Fi network, and optionally tap **Add to Home Screen** for a native app feel.
 
+### Connecting Google Photos
+
+Lifelog integrates with Google's modern **Google Photos Picker API** (`photospicker.googleapis.com`), which lets you select specific photos directly in Google Photos without exposing your entire library:
+
+1. In [Google Cloud Console](https://console.cloud.google.com/apis/library/photospicker.googleapis.com), enable the **Google Photos Picker API**.
+2. Create an OAuth 2.0 **Web application** client and add your Lifelog redirect URI (`http://localhost:5173/api/v1/integrations/google-photos/callback` in dev, or `http://localhost:3001/api/v1/integrations/google-photos/callback` in production).
+3. Either paste your **Client ID** and **Client Secret** directly in Lifelog (**Settings → Google Photos** or **Add item → Google Photos**), or pass `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` as environment variables.
+
 ## Scripts
 
 | Command | Description |

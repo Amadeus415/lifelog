@@ -5,11 +5,13 @@ import { createConfig, type AppConfig } from './config.js';
 import { openDatabase, type DB } from './db/database.js';
 import { SeedManager } from './db/seed.js';
 import { errorHandler, notFound } from './middleware/error.js';
+import { createGooglePhotosRouter } from './routes/googlePhotos.js';
 import { createItemsRouter } from './routes/items.js';
 import { createKitsRouter } from './routes/kits.js';
 import { createPhotosRouter } from './routes/photos.js';
 import { createSectionsRouter } from './routes/sections.js';
 import { createSystemRouter } from './routes/system.js';
+import { GooglePhotosService } from './services/googlePhotos.js';
 import { ItemService } from './services/items.js';
 import { KitService } from './services/kits.js';
 import { MediaService } from './services/media.js';
@@ -25,6 +27,7 @@ export interface LifelogAppContext {
     items: ItemService;
     kits: KitService;
     seeder: SeedManager;
+    googlePhotos: GooglePhotosService;
   };
   ready: Promise<void>;
   close: () => void;
@@ -38,6 +41,7 @@ export function createApp(overrides: Partial<AppConfig> = {}): LifelogAppContext
   const items = new ItemService(db, media, sections);
   const kits = new KitService(db, items, sections);
   const seeder = new SeedManager(db, config, sections, items, kits, media);
+  const googlePhotos = new GooglePhotosService(db, config, media, items);
 
   const ready = seeder.ensureInitialSeed();
 
@@ -63,6 +67,7 @@ export function createApp(overrides: Partial<AppConfig> = {}): LifelogAppContext
   api.use('/photos', createPhotosRouter(media, items, config));
   api.use('/items', createItemsRouter(items, media, config));
   api.use('/kits', createKitsRouter(kits));
+  api.use('/integrations/google-photos', createGooglePhotosRouter(googlePhotos));
 
   api.use((_req, _res, next) => {
     next(notFound('API endpoint not found'));
@@ -89,7 +94,7 @@ export function createApp(overrides: Partial<AppConfig> = {}): LifelogAppContext
     app,
     db,
     config,
-    services: { media, sections, items, kits, seeder },
+    services: { media, sections, items, kits, seeder, googlePhotos },
     ready,
     close: () => {
       db.close();

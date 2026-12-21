@@ -6,6 +6,7 @@ import { kitPath, navigate, sectionPath } from '../hooks/useRouter';
 import { useUI } from '../hooks/useUI';
 import { matchesSearch } from '../utils/filter';
 import { cx, plural } from '../utils/format';
+import { GooglePhotosIcon } from './google/GooglePhotosIcon';
 import { KitMosaic } from './kits/KitMosaic';
 import { Kbd } from './layout/TopBar';
 import { SectionIcon } from './sections/SectionPills';
@@ -47,6 +48,7 @@ function Body() {
     });
     const actions = [
       action('add', 'Add new item', Plus, () => openDialog({ type: 'add' })),
+      action('google-photos', 'Import from Google Photos', GooglePhotosIcon, () => openDialog({ type: 'google-photos' })),
       action('new-kit', 'New outfit or kit', Layers, () => openDialog({ type: 'kit-form' })),
       action('new-section', 'New section', Shapes, () => openDialog({ type: 'section-form' })),
       action('favorites', 'Go to favorites', Heart, () => navigate('/favorites')),

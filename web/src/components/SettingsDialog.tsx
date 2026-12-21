@@ -2,11 +2,14 @@ import { ChevronRight, Download, Heart, Moon, Search, Shapes, Sun, type LucideIc
 import { useState, type ReactNode } from 'react';
 import { api } from '../api/client';
 import { useCatalogue } from '../hooks/useCatalogue';
+import { connectGooglePhotos, disconnectGooglePhotos, useGooglePhotos } from '../hooks/useGooglePhotos';
 import { usePreferences } from '../hooks/usePreferences';
 import { navigate } from '../hooks/useRouter';
 import { useUI } from '../hooks/useUI';
 import { plural } from '../utils/format';
 import { useClearSamples } from './catalogue/SampleNote';
+import { GooglePhotosIcon } from './google/GooglePhotosIcon';
+import { GooglePhotosSetup, LocalOnlyNote } from './google/GooglePhotosSetup';
 import { Button } from './ui/Button';
 import { Segmented } from './ui/Controls';
 import { Dialog, DialogBody, DialogHeader, useCloseDialog } from './ui/Dialog';
@@ -85,6 +88,7 @@ function Body() {
             Manage
           </Button>
         </Row>
+        <GooglePhotosSettings />
         <Row
           title="Sample catalogue"
           detail={
@@ -118,7 +122,86 @@ function Body() {
   );
 }
 
-const Row = ({ title, detail, children }: { title: string; detail?: string; children: ReactNode }) => (
+function GooglePhotosSettings() {
+  const close = useCloseDialog();
+  const { toast, confirm, openDialog } = useUI();
+  const { status, error, connecting } = useGooglePhotos({ watch: true });
+  const [showSetup, setShowSetup] = useState(false);
+  if (!status) return <Row title="Google Photos" detail={error || 'Checking…'} />;
+
+  const { configured, connected, accountEmail, source } = status;
+  const report = (err: unknown) => toast(err instanceof Error ? err.message : 'That didn’t work. Try again.', { tone: 'error' });
+  const disconnect = async () => {
+    const ok = await confirm({
+      title: 'Disconnect Google Photos?',
+      body: 'Photos you’ve already imported stay in Lifelog.',
+      confirmLabel: 'Disconnect',
+    });
+    if (ok) await disconnectGooglePhotos().then(() => toast('Disconnected Google Photos'), report);
+  };
+
+  return (
+    <section aria-label="Google Photos" className="border-b px-5 py-4">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        <div className="flex min-w-0 items-start gap-3">
+          <GooglePhotosIcon className="mt-2 size-6 shrink-0" />
+          <div className="min-w-0">
+            <h3 className="font-medium">Google Photos</h3>
+            <p className="mt-0.5 text-[0.8125rem] break-words text-ink-3">
+              {connected ? `Connected as ${accountEmail ?? 'your Google account'}` : configured ? 'Not connected' : 'Setup required'}
+            </p>
+            {source === 'database' && (
+              <button
+                type="button"
+                aria-expanded={showSetup}
+                onClick={() => setShowSetup((open) => !open)}
+                className="mt-0.5 h-7 text-[0.8125rem] font-medium text-ink-3 hover:text-ink hover:underline"
+              >
+                {showSetup ? 'Keep current credentials' : 'Change credentials'}
+              </button>
+            )}
+          </div>
+        </div>
+        <div className="ml-auto flex gap-2">
+          {connected ? (
+            <>
+              <Button variant="ghost" onClick={() => void disconnect()}>
+                Disconnect
+              </Button>
+              <Button
+                onClick={() => {
+                  close();
+                  openDialog({ type: 'google-photos' });
+                }}
+              >
+                Import photos
+              </Button>
+            </>
+          ) : configured ? (
+            <Button variant="primary" onClick={() => void connectGooglePhotos().catch(report)}>
+              {connecting ? 'Open sign-in again' : 'Connect Google Photos'}
+            </Button>
+          ) : (
+            <Button aria-expanded={showSetup} onClick={() => setShowSetup((open) => !open)}>
+              {showSetup ? 'Not now' : 'Set up'}
+            </Button>
+          )}
+        </div>
+      </div>
+      {configured && !connected && <LocalOnlyNote status={status} />}
+      {source === 'env' && (
+        <p className="mt-3 text-[0.8125rem] text-ink-3">The server supplies the credentials, through its GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET settings.</p>
+      )}
+      {showSetup && source !== 'env' && (
+        <div className="mt-4 border-t pt-5">
+          <GooglePhotosSetup status={status} onDone={() => setShowSetup(false)} />
+        </div>
+      )}
+    </section>
+  );
+}
+
+const Row = ({ title, detail, children }: { title: string; detail?: string; children?: ReactNode }) => (
   <div className="flex items-center justify-between gap-6 border-b px-5 py-4 last:border-0">
     <div>
       <h3 className="font-medium">{title}</h3>

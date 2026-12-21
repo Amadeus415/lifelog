@@ -16,6 +16,10 @@ export interface AppConfig {
   webDistDir: string;
   maxUploadBytes: number;
   autoSeed: boolean;
+  googleClientId?: string;
+  googleClientSecret?: string;
+  googleRedirectUri?: string;
+  fetchImpl?: typeof fetch;
 }
 
 export function createConfig(overrides: Partial<AppConfig> = {}): AppConfig {
@@ -35,5 +39,9 @@ export function createConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     webDistDir: overrides.webDistDir ?? path.join(repoRoot, 'web', 'dist'),
     maxUploadBytes: overrides.maxUploadBytes ?? 25 * 1024 * 1024, // 25MB per image
     autoSeed: overrides.autoSeed ?? process.env.LIFELOG_AUTO_SEED !== 'false',
+    googleClientId: overrides.googleClientId ?? process.env.GOOGLE_CLIENT_ID,
+    googleClientSecret: overrides.googleClientSecret ?? process.env.GOOGLE_CLIENT_SECRET,
+    googleRedirectUri: overrides.googleRedirectUri ?? process.env.GOOGLE_REDIRECT_URI,
+    fetchImpl: overrides.fetchImpl,
   };
 }

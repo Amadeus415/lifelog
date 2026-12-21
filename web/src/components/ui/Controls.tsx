@@ -1,4 +1,4 @@
-import type { LucideIcon } from 'lucide-react';
+import { ChevronDown, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { cx } from '../../utils/format';
 
@@ -89,6 +89,27 @@ export function FieldGroup({ label, action, children }: { label: string; action?
         {action}
       </div>
       {children}
+    </div>
+  );
+}
+
+/** A labelled part of a form that stays folded until wanted. */
+export function Disclosure({
+  label, hint, open, onToggle, children,
+}: { label: string; hint: string; open: boolean; onToggle: () => void; children: ReactNode }) {
+  return (
+    <div>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={onToggle}
+        className="flex h-9 items-center gap-1.5 rounded font-medium text-ink-2 hover:text-ink"
+      >
+        <ChevronDown className={cx('size-4 transition-transform duration-200', !open && '-rotate-90')} />
+        {label}
+        {!open && <span className="font-normal text-ink-3">{hint}</span>}
+      </button>
+      {open && <div className="mt-3 space-y-4">{children}</div>}
     </div>
   );
 }

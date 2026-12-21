@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { Kit, Section } from '../types';
+import type { ItemFields, Kit, Section } from '../types';
 import { setParams } from './useRouter';
 
 export interface Toast {
@@ -15,9 +15,19 @@ export interface ConfirmOptions {
   confirmLabel: string;
 }
 
+export interface GooglePhotosTarget {
+  /** Add the photos to this item instead of cataloguing new ones. */
+  itemId?: string;
+  /** Defaults to the sections being looked at. */
+  initialSectionIds?: string[];
+  /** Whatever was already typed about the item. */
+  initialFields?: Partial<ItemFields>;
+}
+
 /** Every overlay except the open item, which lives in the URL. */
 export type DialogSpec =
   | { type: 'add'; files?: File[] }
+  | ({ type: 'google-photos'; onImported?: () => void } & GooglePhotosTarget)
   | { type: 'palette' }
   | { type: 'settings' }
   | { type: 'filters' }

@@ -88,3 +88,25 @@ Items can belong to **any number of sections** (e.g., a sun hoodie in `hiking` +
 - `POST /api/v1/kits/:id/reset-checklist` — Reset all `packed` states to `false` for the next trip.
 - `DELETE /api/v1/kits/:id/items/:itemId` — Remove item from kit.
 - `DELETE /api/v1/kits/:id` — Delete kit/outfit.
+
+---
+
+## Google Photos Integration (Picker API)
+
+Uses Google's modern **Google Photos Picker API** (`photospicker.googleapis.com/v1`) with OAuth 2.0 + PKCE (`photospicker.mediaitems.readonly`). Credentials can be supplied via `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` environment variables or saved locally through `/config`.
+
+- `GET /api/v1/integrations/google-photos/status` — Returns `{ configured, source, clientIdPreview, connected, accountEmail, redirectUri }`
+- `PUT /api/v1/integrations/google-photos/config` — Save `{ clientId, clientSecret }` locally in SQLite `app_meta`
+- `GET /api/v1/integrations/google-photos/auth-url` — Returns `{ url, redirectUri }` to launch Google OAuth consent
+- `GET /api/v1/integrations/google-photos/callback` — OAuth callback; exchanges code, saves refreshable tokens, notifies opener popup or redirects to `/?googlePhotos=connected`
+- `DELETE /api/v1/integrations/google-photos/connection` — Disconnects & revokes token (`?clearConfig=true` also removes saved credentials)
+- `POST /api/v1/integrations/google-photos/sessions` — Starts a Google Photos Picker session (`{ maxItemCount? }`). Returns `{ session: { sessionId, pickerUri, autocloseUri, mediaItemsSet, pollIntervalMs, timeoutMs, expireTime } }`
+- `GET /api/v1/integrations/google-photos/sessions/:sessionId` — Polls session status (`mediaItemsSet: boolean`)
+- `GET /api/v1/integrations/google-photos/sessions/:sessionId/media` — Lists user-selected photos (`{ mediaItems: [{ id, filename, mimeType, width, height, createTime, previewUrl }], skippedVideosCount }`)
+- `GET /api/v1/integrations/google-photos/sessions/:sessionId/preview/:mediaItemId` — Authenticated image preview proxy (keeps OAuth bearer token server-side)
+- `POST /api/v1/integrations/google-photos/sessions/:sessionId/import` — Downloads selected photos at high resolution, converts to Lifelog WebP display + thumb variants, and imports them as:
+  - `mode: "separate_items"` (each selected photo becomes its own item with optional per-photo `title` + shared `sectionIds`, `tags`, etc.)
+  - `mode: "one_item"` (all selected photos attached to a single new item)
+  - `mode: "attach_to_item"` (appends photos to an existing `itemId`)
+- `DELETE /api/v1/integrations/google-photos/sessions/:sessionId` — Cancels and cleans up picker session
+

@@ -5,6 +5,7 @@ import { CatalogueView } from './components/catalogue/CatalogueView';
 import { FilterSheet } from './components/catalogue/FilterSheet';
 import { CommandPalette } from './components/CommandPalette';
 import { DropAnywhere } from './components/DropAnywhere';
+import { GooglePhotosDialog } from './components/google/GooglePhotosDialog';
 import { AddItemDialog } from './components/item/AddItem';
 import { ItemDetail } from './components/item/ItemDetail';
 import { ItemPickerDialog } from './components/kits/ItemPicker';
@@ -22,6 +23,7 @@ import { ConfirmDialog } from './components/ui/ConfirmDialog';
 import { EmptyState } from './components/ui/Controls';
 import { Toasts } from './components/ui/Toasts';
 import { useCatalogue } from './hooks/useCatalogue';
+import { useGooglePhotos, useGooglePhotosReturn } from './hooks/useGooglePhotos';
 import { overlayOpen } from './hooks/useOverlay';
 import { useLocation } from './hooks/useRouter';
 import { useUI, type DialogSpec } from './hooks/useUI';
@@ -31,6 +33,7 @@ export function App() {
   const { path, params, scrollY } = useLocation();
   const { status, error, refresh } = useCatalogue();
   const { dialogs, closeDialog, openDialog, selection, setSelection, setQuery } = useUI();
+  const googlePhotos = useGooglePhotos();
   const picker = useRef<HTMLInputElement>(null);
   const itemId = params.get('item');
   const kitId = path.match(/^\/outfits\/([^/]+)/)?.[1];
@@ -46,6 +49,8 @@ export function App() {
     setQuery('');
     setSelection(null);
   }, [path, setQuery, setSelection]);
+
+  useGooglePhotosReturn(status !== 'loading');
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -73,6 +78,9 @@ export function App() {
     input?.addEventListener('cancel', onCancel);
     return () => input?.removeEventListener('cancel', onCancel);
   }, [openDialog]);
+
+  // The phone's own photo picker opens at once, unless there's a second library to choose from.
+  const addPhotos = () => (googlePhotos.status?.connected ? openDialog({ type: 'add' }) : picker.current?.click());
 
   return (
     <div className="flex min-h-dvh">
@@ -103,7 +111,7 @@ export function App() {
         )}
       </div>
 
-      {selection && inCatalogue ? <BulkBar /> : <TabBar onAdd={() => picker.current?.click()} />}
+      {selection && inCatalogue ? <BulkBar /> : <TabBar onAdd={addPhotos} />}
       <input
         ref={picker}
         type="file"
@@ -130,6 +138,8 @@ function DialogHost({ dialog, onClose }: { dialog: DialogSpec; onClose: () => vo
   switch (dialog.type) {
     case 'add':
       return <AddItemDialog files={dialog.files} onClose={onClose} />;
+    case 'google-photos':
+      return <GooglePhotosDialog target={dialog} onImported={dialog.onImported} onClose={onClose} />;
     case 'palette':
       return <CommandPalette onClose={onClose} />;
     case 'settings':

@@ -151,3 +151,51 @@ export type BulkAction =
   | { action: 'set_favorite'; favorite: boolean }
   | { action: 'add_to_kit'; kitId: string }
   | { action: 'delete' };
+
+/* Google Photos. Mirrors server/src/services/googlePhotos.ts. */
+
+export interface GooglePhotosStatus {
+  configured: boolean;
+  source: 'database' | 'env' | 'none';
+  clientIdPreview: string | null;
+  connected: boolean;
+  accountEmail: string | null;
+  redirectUri: string;
+}
+
+export interface GooglePhotosCredentials {
+  clientId: string;
+  clientSecret: string;
+}
+
+export interface PickerSession {
+  sessionId: string;
+  pickerUri: string;
+  /** Same picker, but its window closes itself after Done. */
+  autocloseUri: string;
+  mediaItemsSet: boolean;
+  pollIntervalMs: number;
+  timeoutMs: number;
+  expireTime: string | null;
+}
+
+export interface PickedPhoto {
+  id: string;
+  filename: string;
+  mimeType: string;
+  width: number;
+  height: number;
+  createTime: string | null;
+  previewUrl: string;
+}
+
+export interface PickedMedia {
+  mediaItems: PickedPhoto[];
+  skippedVideosCount: number;
+}
+
+export type GooglePhotosImport = { mediaItems: Array<{ id: string; title?: string }> } & (
+  | { mode: 'attach_to_item'; itemId: string }
+  | ({ mode: 'one_item' } & ItemFields)
+  | ({ mode: 'separate_items' } & Omit<ItemFields, 'title'>)
+);
