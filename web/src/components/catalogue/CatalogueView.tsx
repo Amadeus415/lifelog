@@ -132,11 +132,11 @@ export function CatalogueView() {
             title="Start with a photo"
             action={
               <Button variant="primary" icon={Plus} onClick={() => openDialog({ type: 'add' })}>
-                Add your first item
+                Add your first items
               </Button>
             }
           >
-            Photograph something you own, then put it in every section it belongs to. A sun hoodie can live in Hiking and Fishing at once.
+            Photograph something you own. Lifelog cleans up the photo, names it, tags it and files it for you.
           </EmptyState>
         ) : favorites && !filtered ? (
           <EmptyState icon={Heart} title="No favorites yet">

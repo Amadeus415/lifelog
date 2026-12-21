@@ -1,6 +1,7 @@
 import { ChevronRight, Download, FolderHeart, Heart, Moon, Search, Shapes, Sun, Trash2, type LucideIcon } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { api } from '../api/client';
+import { setAiEnabled, useAiStatus } from '../hooks/useAi';
 import { useCatalogue } from '../hooks/useCatalogue';
 import { connectGooglePhotos, deleteSavedGooglePhotosAlbum, disconnectGooglePhotos, useGooglePhotos } from '../hooks/useGooglePhotos';
 import { usePreferences } from '../hooks/usePreferences';
@@ -88,6 +89,7 @@ function Body() {
             Manage
           </Button>
         </Row>
+        <AiSettings />
         <GooglePhotosSettings />
         <Row
           title="Sample catalogue"
@@ -119,6 +121,35 @@ function Body() {
         </Row>
       </DialogBody>
     </>
+  );
+}
+
+function AiSettings() {
+  const { toast } = useUI();
+  const ai = useAiStatus();
+  const detail = !ai
+    ? 'Checking…'
+    : ai.enabled
+      ? ai.ready
+        ? `Names and tags new items. Photos and item details go to Claude${ai.account ? ` through ${ai.account}` : ''}.`
+        : ai.reason
+      : 'Off. Photos are still cleaned up on this computer, and nothing is sent to Claude.';
+  return (
+    <Row title="Claude" detail={detail}>
+      {ai && (
+        <Segmented
+          label="Claude"
+          value={ai.enabled ? 'on' : 'off'}
+          onChange={(value) =>
+            void setAiEnabled(value === 'on').catch((err: unknown) => toast(err instanceof Error ? err.message : 'That didn’t work. Try again.', { tone: 'error' }))
+          }
+          options={[
+            { value: 'on', label: 'On' },
+            { value: 'off', label: 'Off' },
+          ]}
+        />
+      )}
+    </Row>
   );
 }
 

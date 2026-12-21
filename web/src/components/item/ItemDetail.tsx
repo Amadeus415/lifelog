@@ -1,4 +1,4 @@
-import { Archive, ArchiveRestore, ChevronDown, ChevronUp, Ellipsis, Heart, Layers, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { Archive, ArchiveRestore, ChevronDown, ChevronUp, Ellipsis, Heart, Layers, LoaderCircle, Pencil, Plus, RotateCw, Sparkles, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useCatalogue } from '../../hooks/useCatalogue';
 import { usePreferences } from '../../hooks/usePreferences';
@@ -54,7 +54,7 @@ function Missing() {
 
 function Content({ item, dirty, onDirty }: { item: Item; dirty: boolean; onDirty: (dirty: boolean) => void }) {
   const close = useCloseDialog();
-  const { updateItem, removeItem, tags } = useCatalogue();
+  const { updateItem, removeItem, fillIn, tags } = useCatalogue();
   const { weight } = usePreferences();
   const { confirm, toast, openDialog, browseIds } = useUI();
   const [editing, setEditing] = useState(false);
@@ -138,6 +138,11 @@ function Content({ item, dirty, onDirty }: { item: Item; dirty: boolean; onDirty
         <MenuItem icon={Pencil} onSelect={() => setEditing(true)}>
           Edit details
         </MenuItem>
+        {item.photos.length > 0 && (
+          <MenuItem icon={Sparkles} disabled={item.intake === 'working'} onSelect={() => void fillIn(item.id)}>
+            Fill in from photo
+          </MenuItem>
+        )}
         <MenuItem icon={Layers} onSelect={() => openDialog({ type: 'pick-kit', itemIds: [item.id] })}>
           Add to outfit or kit
         </MenuItem>
@@ -180,6 +185,19 @@ function Content({ item, dirty, onDirty }: { item: Item; dirty: boolean; onDirty
           ) : (
             <>
               <h2 className="title text-[1.75rem] text-pretty">{item.title}</h2>
+              {item.intake === 'working' && (
+                <p role="status" className="mt-3 flex items-center gap-2 text-ink-2">
+                  <LoaderCircle className="size-4 shrink-0 animate-spin text-accent" /> Filling in the details from the photo
+                </p>
+              )}
+              {item.intake === 'failed' && (
+                <div className="mt-4 rounded-xl bg-rail p-4">
+                  <p className="text-pretty text-ink-2">{item.intakeError || 'The details couldn’t be filled in from the photo.'}</p>
+                  <Button icon={RotateCw} className="mt-3" onClick={() => void fillIn(item.id)}>
+                    Try again
+                  </Button>
+                </div>
+              )}
               <dl className="mt-4 grid grid-cols-3 gap-x-4 gap-y-3">
                 {facts.map(([name, value]) => (
                   <div key={name} className="min-w-0">

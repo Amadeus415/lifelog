@@ -4,7 +4,7 @@ import { useUI } from '../../hooks/useUI';
 import { cx } from '../../utils/format';
 import { follow } from './Rail';
 
-/** Phone navigation. The middle button goes straight to the camera or photo library. */
+/** Phone navigation. The middle button adds photos. */
 export function TabBar({ onAdd }: { onAdd: () => void }) {
   const { path } = useLocation();
   const { openDialog } = useUI();
@@ -17,7 +17,7 @@ export function TabBar({ onAdd }: { onAdd: () => void }) {
       <Tab to="/sections" icon={Shapes} label="Sections" active={path === '/sections'} />
       <button
         type="button"
-        aria-label="Add item"
+        aria-label="Add items"
         onClick={onAdd}
         className="mx-auto -mt-5 grid size-14 place-items-center rounded-full bg-accent text-on-accent shadow-[0_6px_18px_-4px_var(--accent)] ring-4 ring-canvas transition duration-150 active:scale-90"
       >

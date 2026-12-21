@@ -11,10 +11,9 @@ import {
 } from '../../hooks/useGooglePhotos';
 import { useLocation } from '../../hooks/useRouter';
 import { useUI, type GooglePhotosTarget } from '../../hooks/useUI';
-import type { GooglePhotosStatus, ItemFields, PickedMedia, PickerSession, SavedGooglePhotosAlbum, ShareLinkResult } from '../../types';
+import type { GooglePhotosStatus, PickedMedia, PickerSession, SavedGooglePhotosAlbum, ShareLinkResult } from '../../types';
 import { readFilters } from '../../utils/filter';
 import { cx, plural } from '../../utils/format';
-import { EMPTY_ITEM } from '../item/ItemFields';
 import { Button } from '../ui/Button';
 import { EmptyState, Segmented } from '../ui/Controls';
 import { Dialog, DialogBody, DialogFooter, DialogHeader, useCloseDialog } from '../ui/Dialog';
@@ -58,16 +57,9 @@ function Body({ target, onProgress, onImported }: { target: GooglePhotosTarget; 
   const [round, setRound] = useState(0);
   const [reviewing, setReviewing] = useState(false);
 
-  // Kept here so switching links or picking different photos doesn't lose what was filled in.
-  const [fields, setFields] = useState<ItemFields>(() => {
-    const slugs = readFilters(params).sections;
-    return {
-      ...EMPTY_ITEM,
-      ...target.initialFields,
-      sectionIds: target.initialSectionIds ?? sections.filter((s) => slugs.includes(s.slug)).map((s) => s.id),
-    };
-  });
-  const change = useCallback((patch: Partial<ItemFields>) => setFields((f) => ({ ...f, ...patch })), []);
+  // Importing while looking at Hiking most likely means hiking things.
+  const slugs = readFilters(params).sections;
+  const sectionIds = target.initialSectionIds ?? sections.filter((s) => slugs.includes(s.slug)).map((s) => s.id);
   const handleProgress = useCallback(
     (next: Progress) => {
       setReviewing(next !== 'waiting');
@@ -80,7 +72,7 @@ function Body({ target, onProgress, onImported }: { target: GooglePhotosTarget; 
   const activeMode: SourceMode = mode ?? (status?.connected ? 'picker' : 'link');
 
   // What a full-tab sign-in on a phone needs to carry on from here.
-  const resume: GooglePhotosTarget = target.itemId ? { itemId: target.itemId } : { initialSectionIds: fields.sectionIds, initialFields: fields };
+  const resume: GooglePhotosTarget = target.itemId ? { itemId: target.itemId } : { initialSectionIds: sectionIds };
 
   return (
     <>
@@ -118,8 +110,7 @@ function Body({ target, onProgress, onImported }: { target: GooglePhotosTarget; 
               status={status}
               initialUrl={target.initialUrl}
               itemId={target.itemId}
-              fields={fields}
-              onChange={change}
+              sectionIds={sectionIds}
               onProgress={handleProgress}
               onImported={onImported}
             />
@@ -145,8 +136,7 @@ function Body({ target, onProgress, onImported }: { target: GooglePhotosTarget; 
               key={round}
               account={status.accountEmail}
               itemId={target.itemId}
-              fields={fields}
-              onChange={change}
+              sectionIds={sectionIds}
               onProgress={handleProgress}
               onImported={onImported}
               onRestart={() => setRound((n) => n + 1)}
@@ -162,14 +152,13 @@ interface ShareLinkFlowProps {
   status: GooglePhotosStatus;
   initialUrl?: string;
   itemId?: string;
-  fields: ItemFields;
-  onChange: (patch: Partial<ItemFields>) => void;
+  sectionIds: string[];
   onProgress: (progress: Progress) => void;
   onImported?: () => void;
 }
 
 /** Zero-setup Google Photos import from any shared album or photo link, plus 1-click saved albums. */
-function ShareLinkFlow({ status, initialUrl, itemId, fields, onChange, onProgress, onImported }: ShareLinkFlowProps) {
+function ShareLinkFlow({ status, initialUrl, itemId, sectionIds, onProgress, onImported }: ShareLinkFlowProps) {
   const { toast } = useUI();
   const [url, setUrl] = useState(initialUrl ?? '');
   const [saveAlbum, setSaveAlbum] = useState(true);
@@ -273,8 +262,7 @@ function ShareLinkFlow({ status, initialUrl, itemId, fields, onChange, onProgres
         sourceTitle={loaded.title}
         restartLabel="Use another link"
         itemId={itemId}
-        fields={fields}
-        onChange={onChange}
+        sectionIds={sectionIds}
         onRestart={() => {
           cleanupSession();
           setLoaded(null);
@@ -463,15 +451,14 @@ function Connect({ status, target, onEdit }: { status: GooglePhotosStatus; targe
 interface PickerProps {
   account: string | null;
   itemId?: string;
-  fields: ItemFields;
-  onChange: (patch: Partial<ItemFields>) => void;
+  sectionIds: string[];
   onProgress: (progress: Progress) => void;
   onImported?: () => void;
   onRestart: () => void;
 }
 
 /** One picking session, from opening Google's window to importing what came back. Remount for another. */
-function Picker({ account, itemId, fields, onChange, onProgress, onImported, onRestart }: PickerProps) {
+function Picker({ account, itemId, sectionIds, onProgress, onImported, onRestart }: PickerProps) {
   const { session, media, failure, check, open, importing } = usePickerSession();
 
   useEffect(() => {
@@ -503,8 +490,7 @@ function Picker({ account, itemId, fields, onChange, onProgress, onImported, onR
       sessionId={session.sessionId}
       media={media}
       itemId={itemId}
-      fields={fields}
-      onChange={onChange}
+      sectionIds={sectionIds}
       onRestart={onRestart}
       onImporting={(on) => {
         importing.current = on;

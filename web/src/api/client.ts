@@ -1,4 +1,5 @@
 import type {
+  AiStatus,
   BulkAction,
   GooglePhotosCredentials,
   GooglePhotosImport,
@@ -62,21 +63,16 @@ export const api = {
     /** Everything, archived included. Filtering happens in the browser so it's instant. */
     list: () => request<{ items: Item[] }>('GET', '/items?status=all').then((r) => r.items),
     get: (id: string) => request<{ item: Item }>('GET', `/items/${id}`).then((r) => r.item),
-    /** Uploads the photos and catalogues the item in one request. The first photo is the cover. */
-    create: (fields: ItemFields, photos: File[]) => {
+    create: (fields: ItemFields) => request<{ item: Item }>('POST', '/items', fields).then((r) => r.item),
+    /** Photos of one item. It comes back at once, then gets cleaned up and tagged in the background. */
+    fromPhotos: (photos: File[], sectionIds: string[]) => {
       const form = new FormData();
-      form.set('title', fields.title);
-      form.set('notes', fields.notes);
-      form.set('brand', fields.brand);
-      form.set('color', fields.color);
-      form.set('size', fields.size);
-      form.set('season', fields.season);
-      form.set('weightGrams', fields.weightGrams === null ? '' : String(fields.weightGrams));
-      form.set('tags', JSON.stringify(fields.tags));
-      form.set('sectionIds', JSON.stringify(fields.sectionIds));
+      form.set('sectionIds', sectionIds.join(','));
       for (const photo of photos) form.append('photos', photo);
-      return request<{ item: Item }>('POST', '/items', form).then((r) => r.item);
+      return request<{ item: Item }>('POST', '/intake', form).then((r) => r.item);
     },
+    /** Looks at the photos again and fills in whatever is blank. */
+    fillIn: (id: string) => request<{ item: Item }>('POST', `/items/${id}/fill-in`).then((r) => r.item),
     update: (id: string, patch: ItemPatch) =>
       request<{ item: Item }>('PATCH', `/items/${id}`, patch).then((r) => r.item),
     remove: (id: string) => request<void>('DELETE', `/items/${id}`),
@@ -143,6 +139,11 @@ export const api = {
       request<ShareLinkResult>('POST', `${GOOGLE_PHOTOS}/share-link`, body),
     deleteAlbum: (albumId: string) =>
       request<GooglePhotosStatus>('DELETE', `${GOOGLE_PHOTOS}/albums/${encodeURIComponent(albumId)}`),
+  },
+
+  ai: {
+    status: () => request<AiStatus>('GET', '/ai'),
+    setEnabled: (enabled: boolean) => request<AiStatus>('PUT', '/ai', { enabled }),
   },
 
   demo: {

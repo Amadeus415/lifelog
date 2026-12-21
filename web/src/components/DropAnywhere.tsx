@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { looksLikeGooglePhotosShareUrl } from '../hooks/useGooglePhotos';
 import { overlayOpen } from '../hooks/useOverlay';
 import { useUI } from '../hooks/useUI';
+import { isPhoto } from '../utils/photos';
 
 /** Drop or paste photos (or a Google Photos share link) anywhere in the window to start adding them. */
 export function DropAnywhere() {
@@ -31,7 +32,7 @@ export function DropAnywhere() {
       const target = e.target as HTMLElement | null;
       if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
 
-      const files = [...(e.clipboardData?.files ?? [])].filter((file) => file.type.startsWith('image/'));
+      const files = [...(e.clipboardData?.files ?? [])].filter(isPhoto);
       if (files.length > 0) {
         e.preventDefault();
         openDialog({ type: 'add', files });

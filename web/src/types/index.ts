@@ -69,6 +69,9 @@ export interface Item {
   sections: SectionRef[];
   kits: KitRef[];
   isDemo: boolean;
+  /** 'working' while a new item is being cleaned up and tagged; 'failed' if it still needs details. */
+  intake: 'working' | 'failed' | null;
+  intakeError: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -154,6 +157,15 @@ export type BulkAction =
   | { action: 'add_to_kit'; kitId: string }
   | { action: 'delete' };
 
+/* AI. Mirrors server/src/services/claude.ts. */
+
+export interface AiStatus {
+  ready: boolean;
+  enabled: boolean;
+  account: string | null;
+  reason: string;
+}
+
 /* Google Photos. Mirrors server/src/services/googlePhotos.ts. */
 
 export interface SavedGooglePhotosAlbum {
@@ -214,8 +226,7 @@ export interface ShareLinkResult extends PickedMedia {
   savedAlbum: SavedGooglePhotosAlbum | null;
 }
 
-export type GooglePhotosImport = { mediaItems: Array<{ id: string; title?: string }> } & (
+export type GooglePhotosImport = { mediaItems: Array<{ id: string }> } & (
   | { mode: 'attach_to_item'; itemId: string }
-  | ({ mode: 'one_item' } & ItemFields)
-  | ({ mode: 'separate_items' } & Omit<ItemFields, 'title'>)
+  | { mode: 'one_item' | 'separate_items'; sectionIds: string[] }
 );

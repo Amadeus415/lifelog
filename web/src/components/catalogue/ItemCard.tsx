@@ -26,12 +26,13 @@ export const ItemCard = memo(function ItemCard({
   const longPressed = useRef(false);
   const cancelPress = () => window.clearTimeout(press.current);
 
+  const working = item.intake === 'working';
   const facts = [item.brand, weight, item.size].filter(Boolean);
   const position = item.photos.findIndex((p) => p.id === item.primaryPhotoId) + 1;
 
   return (
     <article className="group/card relative min-w-0 [contain-intrinsic-size:auto_380px] [content-visibility:auto]">
-      <div className={cx('relative aspect-[3/4] overflow-hidden bg-stage', !wall && 'rounded-xl')}>
+      <div className={cx('relative aspect-[3/4] overflow-hidden bg-stage', !wall && 'rounded-xl', working && 'sweep')}>
         <button
           type="button"
           aria-label={selecting ? `Select ${item.title}` : `Open ${item.title}`}
@@ -130,7 +131,11 @@ export const ItemCard = memo(function ItemCard({
         )}
 
         <div className="pointer-events-none absolute inset-x-2 bottom-2 flex items-end justify-between">
-          {item.status !== 'active' ? (
+          {working ? (
+            <span className={badge}>Tagging</span>
+          ) : item.intake === 'failed' ? (
+            <span className={badge}>Needs details</span>
+          ) : item.status !== 'active' ? (
             <span className={badge}>{STATUS_LABELS[item.status]}</span>
           ) : (
             <span />
@@ -143,7 +148,13 @@ export const ItemCard = memo(function ItemCard({
         </div>
       </div>
 
-      {!wall && (
+      {!wall && working && (
+        <div className="px-0.5 pt-3">
+          <div className="skeleton h-4 w-3/4 rounded" />
+          <div className="skeleton mt-2 h-3 w-1/2 rounded" />
+        </div>
+      )}
+      {!wall && !working && (
         <div className="px-0.5 pt-2.5">
           <h3 className="line-clamp-2 leading-snug font-medium text-pretty">{item.title}</h3>
           {facts.length > 0 && <p className="mt-0.5 truncate text-[0.8125rem] text-ink-3 tabular-nums">{facts.join(', ')}</p>}

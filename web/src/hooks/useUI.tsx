@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { ItemFields, Kit, Section } from '../types';
+import type { Kit, Section } from '../types';
 import { setParams } from './useRouter';
 
 export interface Toast {
@@ -20,8 +20,6 @@ export interface GooglePhotosTarget {
   itemId?: string;
   /** Defaults to the sections being looked at. */
   initialSectionIds?: string[];
-  /** Whatever was already typed about the item. */
-  initialFields?: Partial<ItemFields>;
   /** A Google Photos share link to load straight away (e.g. pasted into the app). */
   initialUrl?: string;
 }

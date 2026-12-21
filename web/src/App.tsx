@@ -1,5 +1,5 @@
 import { ServerCrash } from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect } from 'react';
 import { AssignSectionsDialog, BulkBar } from './components/catalogue/BulkBar';
 import { CatalogueView } from './components/catalogue/CatalogueView';
 import { FilterSheet } from './components/catalogue/FilterSheet';
@@ -23,21 +23,18 @@ import { ConfirmDialog } from './components/ui/ConfirmDialog';
 import { EmptyState } from './components/ui/Controls';
 import { Toasts } from './components/ui/Toasts';
 import { useCatalogue } from './hooks/useCatalogue';
-import { useGooglePhotos, useGooglePhotosReturn } from './hooks/useGooglePhotos';
+import { useGooglePhotosReturn } from './hooks/useGooglePhotos';
 import { overlayOpen } from './hooks/useOverlay';
 import { useLocation } from './hooks/useRouter';
 import { useUI, type DialogSpec } from './hooks/useUI';
-import { ACCEPTED_PHOTOS } from './utils/photos';
 
 export function App() {
   const { path, params, scrollY } = useLocation();
   const { status, error, refresh } = useCatalogue();
   const { dialogs, closeDialog, openDialog, selection, setSelection, setQuery } = useUI();
-  const googlePhotos = useGooglePhotos();
-  const picker = useRef<HTMLInputElement>(null);
   const itemId = params.get('item');
   const kitId = path.match(/^\/outfits\/([^/]+)/)?.[1];
-  const inCatalogue = !kitId && path !== '/outfits' && path !== '/sections';
+  const inCatalogue = !kitId && !['/outfits', '/sections'].includes(path);
 
   // A new page starts clean, at the top; going back returns to where you were.
   const page = `${path}?${params.get('section') ?? ''}`;
@@ -71,18 +68,6 @@ export function App() {
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [openDialog, setSelection]);
 
-  // Cancelling the picker still opens the form: a photo can come later.
-  useEffect(() => {
-    const input = picker.current;
-    const onCancel = () => openDialog({ type: 'add' });
-    input?.addEventListener('cancel', onCancel);
-    return () => input?.removeEventListener('cancel', onCancel);
-  }, [openDialog]);
-
-  // The phone's own photo picker opens at once, unless Google Photos is set up to choose from too.
-  const addPhotos = () =>
-    googlePhotos.status?.connected || googlePhotos.status?.savedAlbums.length ? openDialog({ type: 'add' }) : picker.current?.click();
-
   return (
     <div className="flex min-h-dvh">
       <Rail />
@@ -112,19 +97,7 @@ export function App() {
         )}
       </div>
 
-      {selection && inCatalogue ? <BulkBar /> : <TabBar onAdd={addPhotos} />}
-      <input
-        ref={picker}
-        type="file"
-        accept={ACCEPTED_PHOTOS}
-        multiple
-        hidden
-        onChange={(e) => {
-          openDialog({ type: 'add', files: [...(e.target.files ?? [])] });
-          e.target.value = '';
-        }}
-      />
-
+      {selection && inCatalogue ? <BulkBar /> : <TabBar onAdd={() => openDialog({ type: 'add' })} />}
       {itemId && status === 'ready' && <ItemDetail id={itemId} />}
       {dialogs.map((dialog) => (
         <DialogHost key={dialog.key} dialog={dialog} onClose={() => closeDialog(dialog.key)} />

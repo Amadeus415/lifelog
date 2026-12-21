@@ -47,7 +47,7 @@ function Body() {
       id, label, run, visual: <Icon className="size-[1.1rem] text-ink-2" strokeWidth={1.8} />,
     });
     const actions = [
-      action('add', 'Add new item', Plus, () => openDialog({ type: 'add' })),
+      action('add', 'Add items', Plus, () => openDialog({ type: 'add' })),
       action('google-photos', 'Import from Google Photos', GooglePhotosIcon, () => openDialog({ type: 'google-photos' })),
       action('new-kit', 'New outfit or kit', Layers, () => openDialog({ type: 'kit-form' })),
       action('new-section', 'New section', Shapes, () => openDialog({ type: 'section-form' })),

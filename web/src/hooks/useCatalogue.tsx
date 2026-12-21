@@ -24,7 +24,10 @@ interface CatalogueValue {
   colors: string[];
   refresh: () => Promise<void>;
 
-  createItem: (fields: ItemFields, photos: File[]) => Promise<Item | null>;
+  createItem: (fields: ItemFields) => Promise<Item | null>;
+  /** Adds one item from photos of it. Details arrive in the background. */
+  addFromPhotos: (photos: File[], sectionIds: string[]) => Promise<Item | null>;
+  fillIn: (id: string) => Promise<boolean>;
   updateItem: (id: string, patch: ItemPatch) => Promise<boolean>;
   removeItem: (id: string) => Promise<boolean>;
   addPhotos: (id: string, photos: File[]) => Promise<boolean>;
@@ -52,6 +55,8 @@ interface CatalogueValue {
 }
 
 const Context = createContext<CatalogueValue | null>(null);
+/** How often to look in on items that are still being worked on. */
+const WORKING_POLL_MS = 1200;
 
 const byFrequency = (values: string[]) => {
   const counts = new Map<string, number>();
@@ -99,6 +104,13 @@ export function CatalogueProvider({ children }: { children: ReactNode }) {
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, [refresh]);
+
+  // New items change by themselves for a few seconds. Runs after each refresh until all are done.
+  useEffect(() => {
+    if (!items.some((i) => i.intake === 'working')) return;
+    const timer = window.setInterval(() => !hasPendingEdits() && void refresh(), WORKING_POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [items, refresh]);
 
   const itemsById = useMemo(() => new Map(items.map((item) => [item.id, item])), [items]);
 
@@ -196,7 +208,11 @@ export function CatalogueProvider({ children }: { children: ReactNode }) {
     }
 
     return {
-      createItem: (fields: ItemFields, photos: File[]) => save(newKey(), () => api.items.create(fields, photos), putItem),
+      createItem: (fields: ItemFields) => save(newKey(), () => api.items.create(fields), putItem),
+
+      addFromPhotos: (photos: File[], sectionIds: string[]) => save(newKey(), () => api.items.fromPhotos(photos, sectionIds), putItem),
+
+      fillIn: async (id: string) => (await save(`item:${id}`, () => api.items.fillIn(id), putItem)) !== null,
 
       async updateItem(id: string, patch: ItemPatch) {
         setItems((list) =>

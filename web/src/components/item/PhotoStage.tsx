@@ -130,7 +130,7 @@ export function PhotoStage({ item, ref, onStep, canStep }: PhotoStageProps) {
           {photos.map((p, i) => (
             <div
               key={p.id}
-              className={cx('h-full w-full shrink-0 snap-center snap-always bg-contain bg-center bg-no-repeat', i === at && restyling && 'sweep')}
+              className={cx('h-full w-full shrink-0 snap-center snap-always bg-contain bg-center bg-no-repeat', i === at && (restyling || item.intake === 'working') && 'sweep')}
               // The thumbnail is already cached, so it stands in while the full photo loads.
               style={{ backgroundImage: `url(${p.thumbUrl})` }}
             >
@@ -211,7 +211,7 @@ export function PhotoStage({ item, ref, onStep, canStep }: PhotoStageProps) {
           </div>
 
           <div className="flex shrink-0 gap-1.5">
-            {photo.look === 'original' && (
+            {photo.look === 'original' && item.intake !== 'working' && (
               <button
                 type="button"
                 disabled={restyling}
