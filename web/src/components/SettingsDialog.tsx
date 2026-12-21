@@ -1,8 +1,8 @@
-import { ChevronRight, Download, Heart, Moon, Search, Shapes, Sun, type LucideIcon } from 'lucide-react';
+import { ChevronRight, Download, FolderHeart, Heart, Moon, Search, Shapes, Sun, Trash2, type LucideIcon } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { api } from '../api/client';
 import { useCatalogue } from '../hooks/useCatalogue';
-import { connectGooglePhotos, disconnectGooglePhotos, useGooglePhotos } from '../hooks/useGooglePhotos';
+import { connectGooglePhotos, deleteSavedGooglePhotosAlbum, disconnectGooglePhotos, useGooglePhotos } from '../hooks/useGooglePhotos';
 import { usePreferences } from '../hooks/usePreferences';
 import { navigate } from '../hooks/useRouter';
 import { useUI } from '../hooks/useUI';
@@ -129,7 +129,7 @@ function GooglePhotosSettings() {
   const [showSetup, setShowSetup] = useState(false);
   if (!status) return <Row title="Google Photos" detail={error || 'Checking…'} />;
 
-  const { configured, connected, accountEmail, source } = status;
+  const { configured, connected, accountEmail, source, savedAlbums } = status;
   const report = (err: unknown) => toast(err instanceof Error ? err.message : 'That didn’t work. Try again.', { tone: 'error' });
   const disconnect = async () => {
     const ok = await confirm({
@@ -140,6 +140,12 @@ function GooglePhotosSettings() {
     if (ok) await disconnectGooglePhotos().then(() => toast('Disconnected Google Photos'), report);
   };
 
+  const summary = connected
+    ? `Connected as ${accountEmail ?? 'your Google account'}`
+    : savedAlbums.length
+      ? `Ready via share link · ${plural(savedAlbums.length, 'saved album')}`
+      : 'Ready via share link · no setup needed';
+
   return (
     <section aria-label="Google Photos" className="border-b px-5 py-4">
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
@@ -147,17 +153,19 @@ function GooglePhotosSettings() {
           <GooglePhotosIcon className="mt-2 size-6 shrink-0" />
           <div className="min-w-0">
             <h3 className="font-medium">Google Photos</h3>
-            <p className="mt-0.5 text-[0.8125rem] break-words text-ink-3">
-              {connected ? `Connected as ${accountEmail ?? 'your Google account'}` : configured ? 'Not connected' : 'Setup required'}
-            </p>
-            {source === 'database' && (
+            <p className="mt-0.5 text-[0.8125rem] break-words text-ink-3">{summary}</p>
+            {source !== 'env' && (
               <button
                 type="button"
                 aria-expanded={showSetup}
                 onClick={() => setShowSetup((open) => !open)}
                 className="mt-0.5 h-7 text-[0.8125rem] font-medium text-ink-3 hover:text-ink hover:underline"
               >
-                {showSetup ? 'Keep current credentials' : 'Change credentials'}
+                {showSetup
+                  ? 'Hide direct sign-in setup'
+                  : source === 'database'
+                    ? 'Change direct sign-in credentials'
+                    : 'Set up direct Google sign-in (optional)'}
               </button>
             )}
           </div>
@@ -177,17 +185,55 @@ function GooglePhotosSettings() {
                 Import photos
               </Button>
             </>
-          ) : configured ? (
-            <Button variant="primary" onClick={() => void connectGooglePhotos().catch(report)}>
-              {connecting ? 'Open sign-in again' : 'Connect Google Photos'}
-            </Button>
           ) : (
-            <Button aria-expanded={showSetup} onClick={() => setShowSetup((open) => !open)}>
-              {showSetup ? 'Not now' : 'Set up'}
-            </Button>
+            <>
+              {configured && (
+                <Button onClick={() => void connectGooglePhotos().catch(report)}>
+                  {connecting ? 'Open sign-in again' : 'Sign in'}
+                </Button>
+              )}
+              <Button
+                variant="primary"
+                onClick={() => {
+                  close();
+                  openDialog({ type: 'google-photos' });
+                }}
+              >
+                Import photos
+              </Button>
+            </>
           )}
         </div>
       </div>
+      {savedAlbums.length > 0 && (
+        <ul className="mt-3 divide-y overflow-hidden rounded-xl border bg-canvas">
+          {savedAlbums.map((album) => (
+            <li key={album.id} className="flex items-center gap-2.5 px-3 py-2 text-[0.8125rem]">
+              <FolderHeart className="size-4 shrink-0 text-accent" strokeWidth={1.8} />
+              <span className="min-w-0 flex-1 truncate font-medium">{album.title}</span>
+              <span className="shrink-0 text-xs text-ink-3 tabular-nums">{plural(album.photoCount, 'photo')}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  close();
+                  openDialog({ type: 'google-photos', initialUrl: album.url });
+                }}
+                className="shrink-0 font-medium text-accent hover:underline"
+              >
+                Sync
+              </button>
+              <button
+                type="button"
+                aria-label={`Remove ${album.title}`}
+                onClick={() => void deleteSavedGooglePhotosAlbum(album.id).then(() => toast(`Removed ${album.title}`), report)}
+                className="grid size-7 shrink-0 place-items-center rounded-full text-ink-3 hover:bg-hover hover:text-danger"
+              >
+                <Trash2 className="size-3.5" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
       {configured && !connected && <LocalOnlyNote status={status} />}
       {source === 'env' && (
         <p className="mt-3 text-[0.8125rem] text-ink-3">The server supplies the credentials, through its GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET settings.</p>

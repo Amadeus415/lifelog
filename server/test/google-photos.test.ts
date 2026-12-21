@@ -138,6 +138,82 @@ describe('Google Photos Picker Integration API', () => {
         );
       }
 
+      if (url === 'https://photos.app.goo.gl/abcWardrobe') {
+        return new Response('', {
+          status: 302,
+          headers: { location: 'https://photos.google.com/share/AF1QipMockAlbum?key=mockkey123' },
+        });
+      }
+
+      if (url === 'https://photos.app.goo.gl/privateLink') {
+        return new Response('', {
+          status: 302,
+          headers: { location: 'https://accounts.google.com/ServiceLogin?continue=...' },
+        });
+      }
+
+      if (url === 'https://photos.google.com/share/AF1QipMockAlbum?key=mockkey123') {
+        const initPayload = [
+          null,
+          [
+            [
+              'AF1QipSharePhoto1',
+              ['https://lh3.googleusercontent.com/pw/AP1GczSharePhotoOne111111111111111111', 1200, 1600],
+              1734700000000,
+              'u1',
+              null,
+              1734700000000,
+            ],
+            [
+              'AF1QipSharePhoto2',
+              ['https://lh3.googleusercontent.com/pw/AP1GczSharePhotoTwo222222222222222222', 1000, 1400],
+              1734700500000,
+              'u1',
+            ],
+            [
+              'AF1QipShareVideo1',
+              ['https://lh3.googleusercontent.com/pw/AP1GczShareVideoThree33333333333333', 1920, 1080],
+              1734700900000,
+              'u1',
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              { '76647426': [15000, 1920, 1080] },
+            ],
+            [
+              'avatar-ignored',
+              ['https://lh3.googleusercontent.com/a/ACg8ocAvatarUrlShouldBeIgnored', 96, 96],
+            ],
+          ],
+          'AF1QipMockAlbum',
+        ];
+        const html = `<!doctype html><html><head>
+          <meta property="og:title" content="Fall Wardrobe - Google Photos" />
+          <title>Fall Wardrobe - Google Photos</title>
+        </head><body>
+          <script>AF_initDataCallback({key: 'ds:1', hash: '2', data:${JSON.stringify(initPayload)}, sideChannel: {}});</script>
+        </body></html>`;
+        return new Response(html, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } });
+      }
+
+      if (url.startsWith('https://lh3.googleusercontent.com/pw/AP1GczSharePhotoOne')) {
+        assert.equal(headers.get('authorization'), null, 'Share link downloads must not send Bearer auth');
+        return new Response(photo1Png, { status: 200, headers: { 'content-type': 'image/png' } });
+      }
+
+      if (url.startsWith('https://lh3.googleusercontent.com/pw/AP1GczSharePhotoTwo')) {
+        assert.equal(headers.get('authorization'), null, 'Share link downloads must not send Bearer auth');
+        return new Response(photo2Png, { status: 200, headers: { 'content-type': 'image/png' } });
+      }
+
       if (url.startsWith('https://lh3.googleusercontent.com/mock/gp-1')) {
         if (headers.get('authorization')?.startsWith('Bearer ')) {
           sawBearerOnMediaDownload = true;
@@ -318,5 +394,92 @@ describe('Google Photos Picker Integration API', () => {
     const discStatus = await discRes.json();
     assert.equal(discStatus.connected, false);
     assert.equal(discStatus.configured, false);
+  });
+
+  it('imports photos directly from a Google Photos share link without OAuth, saves album, and tracks already-imported items', async () => {
+    // Reject non-Google links (SSRF guard)
+    const badHostRes = await fetch(`${baseUrl}/api/v1/integrations/google-photos/share-link`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ url: 'https://example.com/photos/123' }),
+    });
+    assert.equal(badHostRes.status, 400);
+
+    // Helpful error when a link redirects to Google Sign-In
+    const privateRes = await fetch(`${baseUrl}/api/v1/integrations/google-photos/share-link`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ url: 'https://photos.app.goo.gl/privateLink' }),
+    });
+    assert.equal(privateRes.status, 400);
+    const privateErr = await privateRes.json();
+    assert.match(privateErr.error.message, /Share → Create link/i);
+
+    // Load a valid shared album without any OAuth config
+    const loadRes = await fetch(`${baseUrl}/api/v1/integrations/google-photos/share-link`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ url: 'https://photos.app.goo.gl/abcWardrobe', saveAlbum: true }),
+    });
+    assert.equal(loadRes.status, 201);
+    const loaded = await loadRes.json();
+    assert.equal(loaded.title, 'Fall Wardrobe');
+    assert.equal(loaded.mediaItems.length, 2);
+    assert.equal(loaded.skippedVideosCount, 1);
+    assert.equal(loaded.newCount, 2);
+    assert.ok(loaded.savedAlbum);
+    assert.equal(loaded.savedAlbum.title, 'Fall Wardrobe');
+    assert.equal(loaded.mediaItems[0].id, 'AF1QipSharePhoto1');
+    assert.equal(loaded.mediaItems[0].alreadyImported, false);
+
+    // Saved album appears in status
+    const status1 = await (await fetch(`${baseUrl}/api/v1/integrations/google-photos/status`)).json();
+    assert.equal(status1.savedAlbums.length, 1);
+    assert.equal(status1.savedAlbums[0].title, 'Fall Wardrobe');
+
+    // Preview proxy works without OAuth
+    const previewRes = await fetch(`${baseUrl}${loaded.mediaItems[0].previewUrl}`);
+    assert.equal(previewRes.status, 200);
+    assert.equal(previewRes.headers.get('content-type'), 'image/png');
+
+    // Import only the first photo
+    const importRes = await fetch(
+      `${baseUrl}/api/v1/integrations/google-photos/sessions/${encodeURIComponent(loaded.sessionId)}/import`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          mode: 'one_item',
+          title: 'Waxed Canvas Jacket',
+          sectionIds: ['casual'],
+          mediaItems: [{ id: 'AF1QipSharePhoto1' }],
+        }),
+      },
+    );
+    assert.equal(importRes.status, 201);
+    const imported = await importRes.json();
+    assert.equal(imported.importedCount, 1);
+    assert.equal(imported.items[0].title, 'Waxed Canvas Jacket');
+
+    // Re-sync the same album: first photo is now flagged as alreadyImported, second is still new
+    const reloadRes = await fetch(`${baseUrl}/api/v1/integrations/google-photos/share-link`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ url: 'https://photos.app.goo.gl/abcWardrobe' }),
+    });
+    assert.equal(reloadRes.status, 201);
+    const reloaded = await reloadRes.json();
+    assert.equal(reloaded.newCount, 1);
+    assert.equal(reloaded.mediaItems[0].alreadyImported, true);
+    assert.equal(reloaded.mediaItems[1].alreadyImported, false);
+
+    // Delete saved album
+    const delRes = await fetch(
+      `${baseUrl}/api/v1/integrations/google-photos/albums/${encodeURIComponent(loaded.savedAlbum.id)}`,
+      { method: 'DELETE' },
+    );
+    assert.equal(delRes.status, 200);
+    const statusAfterDel = await delRes.json();
+    assert.equal(statusAfterDel.savedAlbums.length, 0);
   });
 });

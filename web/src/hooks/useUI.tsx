@@ -22,6 +22,8 @@ export interface GooglePhotosTarget {
   initialSectionIds?: string[];
   /** Whatever was already typed about the item. */
   initialFields?: Partial<ItemFields>;
+  /** A Google Photos share link to load straight away (e.g. pasted into the app). */
+  initialUrl?: string;
 }
 
 /** Every overlay except the open item, which lives in the URL. */

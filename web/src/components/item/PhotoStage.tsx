@@ -1,7 +1,6 @@
 import { ChevronLeft, ChevronRight, Heart, ImagePlus, LoaderCircle, Star, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type ComponentProps, type Ref } from 'react';
 import { useCatalogue } from '../../hooks/useCatalogue';
-import { useGooglePhotos } from '../../hooks/useGooglePhotos';
 import { useUI } from '../../hooks/useUI';
 import type { Item, Photo as PhotoType } from '../../types';
 import { ACCEPTED_PHOTOS, usablePhotos } from '../../utils/photos';
@@ -28,7 +27,6 @@ interface PhotoStageProps {
 export function PhotoStage({ item, ref, onStep, canStep }: PhotoStageProps) {
   const { addPhotos, removePhoto, updateItem } = useCatalogue();
   const { confirm, toast, openDialog } = useUI();
-  const googlePhotos = useGooglePhotos().status?.connected ?? false;
   const strip = useRef<HTMLDivElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const [index, setIndex] = useState(() => Math.max(0, item.photos.findIndex((p) => p.id === item.primaryPhotoId)));
@@ -143,11 +141,9 @@ export function PhotoStage({ item, ref, onStep, canStep }: PhotoStageProps) {
               </span>
             </span>
           </button>
-          {googlePhotos && (
-            <Button icon={GooglePhotosIcon} onClick={openGooglePhotos} className="absolute top-[calc(50%+4.5rem)] left-1/2 -translate-x-1/2">
-              Google Photos
-            </Button>
-          )}
+          <Button icon={GooglePhotosIcon} onClick={openGooglePhotos} className="absolute top-[calc(50%+4.5rem)] left-1/2 -translate-x-1/2">
+            Google Photos
+          </Button>
         </>
       )}
 
@@ -197,18 +193,14 @@ export function PhotoStage({ item, ref, onStep, canStep }: PhotoStageProps) {
                   <Photo src={p.thumbUrl} />
                 </button>
               ))}
-            {googlePhotos ? (
-              <Menu align="start" trigger={addButton}>
-                <MenuItem icon={ImagePlus} onSelect={openPicker}>
-                  From this device
-                </MenuItem>
-                <MenuItem icon={GooglePhotosIcon} onSelect={openGooglePhotos}>
-                  Google Photos
-                </MenuItem>
-              </Menu>
-            ) : (
-              addButton({ onClick: openPicker })
-            )}
+            <Menu align="start" trigger={addButton}>
+              <MenuItem icon={ImagePlus} onSelect={openPicker}>
+                From this device
+              </MenuItem>
+              <MenuItem icon={GooglePhotosIcon} onSelect={openGooglePhotos}>
+                Google Photos
+              </MenuItem>
+            </Menu>
           </div>
 
           <div className="flex shrink-0 gap-1.5">

@@ -154,6 +154,14 @@ export type BulkAction =
 
 /* Google Photos. Mirrors server/src/services/googlePhotos.ts. */
 
+export interface SavedGooglePhotosAlbum {
+  id: string;
+  url: string;
+  title: string;
+  photoCount: number;
+  lastSyncedAt: string;
+}
+
 export interface GooglePhotosStatus {
   configured: boolean;
   source: 'database' | 'env' | 'none';
@@ -161,6 +169,7 @@ export interface GooglePhotosStatus {
   connected: boolean;
   accountEmail: string | null;
   redirectUri: string;
+  savedAlbums: SavedGooglePhotosAlbum[];
 }
 
 export interface GooglePhotosCredentials {
@@ -187,11 +196,20 @@ export interface PickedPhoto {
   height: number;
   createTime: string | null;
   previewUrl: string;
+  alreadyImported?: boolean;
 }
 
 export interface PickedMedia {
   mediaItems: PickedPhoto[];
   skippedVideosCount: number;
+}
+
+export interface ShareLinkResult extends PickedMedia {
+  sessionId: string;
+  title: string | null;
+  resolvedUrl: string;
+  newCount: number;
+  savedAlbum: SavedGooglePhotosAlbum | null;
 }
 
 export type GooglePhotosImport = { mediaItems: Array<{ id: string; title?: string }> } & (

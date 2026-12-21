@@ -7,6 +7,7 @@ import { useUI } from '../../hooks/useUI';
 import { readFilters } from '../../utils/filter';
 import { cx } from '../../utils/format';
 import { sectionIcon } from '../../utils/sections';
+import { GooglePhotosIcon } from '../google/GooglePhotosIcon';
 import { BrandMark } from '../ui/Brand';
 import { IconButton } from '../ui/Button';
 import { Kbd } from './TopBar';
@@ -55,6 +56,19 @@ export function Rail() {
         >
           <Plus className="size-[1.1rem]" strokeWidth={2.2} />
           {!collapsed && 'Add item'}
+        </button>
+        <button
+          type="button"
+          title="Import from Google Photos"
+          aria-label="Import from Google Photos"
+          onClick={() => openDialog({ type: 'google-photos' })}
+          className={cx(
+            'flex h-10 w-full items-center gap-2.5 rounded-full border bg-card font-medium text-ink transition duration-150 hover:border-line-strong hover:bg-hover active:scale-[0.98]',
+            collapsed ? 'justify-center' : 'px-3.5',
+          )}
+        >
+          <GooglePhotosIcon className="size-4 shrink-0" />
+          {!collapsed && <span className="truncate">Google Photos</span>}
         </button>
         <button
           type="button"

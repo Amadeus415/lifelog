@@ -20,8 +20,15 @@ const SCOPES = [
 
 const META_CONFIG_KEY = 'google_photos_config';
 const META_TOKENS_KEY = 'google_photos_tokens';
+const META_SAVED_ALBUMS_KEY = 'google_photos_saved_albums';
+const META_IMPORTED_IDS_KEY = 'google_photos_imported_ids';
 const OAUTH_STATE_TTL_MS = 15 * 60 * 1000;
 const SESSION_CACHE_TTL_MS = 60 * 60 * 1000;
+const MAX_IMPORTED_IDS = 2000;
+const MAX_SAVED_ALBUMS = 30;
+const MAX_SHARE_PHOTOS = 200;
+const SHARE_USER_AGENT =
+  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
 interface StoredOAuthConfig {
   clientId: string;
@@ -49,6 +56,25 @@ export interface PickedPhotoItem {
   height: number;
   createTime: string | null;
   previewUrl: string;
+  alreadyImported?: boolean;
+}
+
+export interface SavedGooglePhotosAlbumDTO {
+  id: string;
+  url: string;
+  title: string;
+  photoCount: number;
+  lastSyncedAt: string;
+}
+
+export interface ShareLinkResultDTO {
+  sessionId: string;
+  title: string | null;
+  resolvedUrl: string;
+  mediaItems: PickedPhotoItem[];
+  skippedVideosCount: number;
+  newCount: number;
+  savedAlbum: SavedGooglePhotosAlbumDTO | null;
 }
 
 interface CachedMediaRecord extends PickedPhotoItem {
@@ -59,6 +85,7 @@ interface SessionMediaCacheEntry {
   items: Map<string, CachedMediaRecord>;
   skippedVideosCount: number;
   cachedAt: number;
+  requiresAuth: boolean;
 }
 
 export interface GooglePhotosStatusDTO {
@@ -68,6 +95,7 @@ export interface GooglePhotosStatusDTO {
   connected: boolean;
   accountEmail: string | null;
   redirectUri: string;
+  savedAlbums: SavedGooglePhotosAlbumDTO[];
 }
 
 export interface PickerSessionDTO {
@@ -154,6 +182,7 @@ export class GooglePhotosService {
       connected: Boolean(resolved.config && tokens?.accessToken),
       accountEmail: tokens?.accountEmail ?? null,
       redirectUri,
+      savedAlbums: this.getSavedAlbums(),
     };
   }
 
@@ -347,8 +376,89 @@ export class GooglePhotosService {
     return this.mapPickerSession(data);
   }
 
+  async loadShareLink(input: {
+    url: string;
+    saveAlbum?: boolean;
+    albumTitle?: string;
+  }): Promise<ShareLinkResultDTO> {
+    const normalizedInputUrl = validateGooglePhotosShareUrl(input.url);
+    const { html, finalUrl } = await this.fetchGooglePhotosSharePage(normalizedInputUrl);
+    const extracted = extractSharedPhotosFromHtml(html);
+
+    if (extracted.photos.length === 0 && extracted.skippedVideosCount === 0) {
+      throw badRequest(
+        'No photos were found at that link. Make sure you shared an album or photos in Google Photos with link sharing turned on.',
+      );
+    }
+
+    this.pruneExpiredSessionCaches();
+    const sessionId = `share-${crypto.randomUUID()}`;
+    const importedIds = this.getImportedIdsSet();
+    const collected = new Map<string, CachedMediaRecord>();
+
+    for (const [index, photo] of extracted.photos.slice(0, MAX_SHARE_PHOTOS).entries()) {
+      const alreadyImported = importedIds.has(photo.id);
+      collected.set(photo.id, {
+        id: photo.id,
+        filename: `photo-${index + 1}.jpg`,
+        mimeType: 'image/jpeg',
+        width: photo.width,
+        height: photo.height,
+        createTime: photo.createTime,
+        previewUrl: `/api/v1/integrations/google-photos/sessions/${encodeURIComponent(sessionId)}/preview/${encodeURIComponent(photo.id)}`,
+        alreadyImported,
+        baseUrl: photo.baseUrl,
+      });
+    }
+
+    this.sessionMediaCache.set(sessionId, {
+      items: collected,
+      skippedVideosCount: extracted.skippedVideosCount,
+      cachedAt: Date.now(),
+      requiresAuth: false,
+    });
+
+    const resolvedTitle = input.albumTitle?.trim() || extracted.title || null;
+    const existingAlbum = this.findSavedAlbumByUrl(normalizedInputUrl, finalUrl);
+    let savedAlbum: SavedGooglePhotosAlbumDTO | null = existingAlbum;
+
+    if (input.saveAlbum || existingAlbum) {
+      savedAlbum = this.upsertSavedAlbum({
+        id: existingAlbum?.id,
+        url: existingAlbum?.url ?? normalizedInputUrl,
+        title: input.albumTitle?.trim() || existingAlbum?.title || extracted.title || 'Google Photos album',
+        photoCount: collected.size,
+      });
+    }
+
+    const mediaItems = [...collected.values()].map(stripBaseUrl);
+    const newCount = mediaItems.filter((item) => !item.alreadyImported).length;
+
+    return {
+      sessionId,
+      title: savedAlbum?.title ?? resolvedTitle,
+      resolvedUrl: finalUrl,
+      mediaItems,
+      skippedVideosCount: extracted.skippedVideosCount,
+      newCount,
+      savedAlbum,
+    };
+  }
+
+  deleteSavedAlbum(albumId: string): void {
+    const albums = this.getSavedAlbums();
+    const next = albums.filter((album) => album.id !== albumId);
+    if (next.length === albums.length) {
+      throw notFound(`Saved album ${albumId} not found`);
+    }
+    this.setMeta(META_SAVED_ALBUMS_KEY, next);
+  }
+
   async deletePickerSession(sessionId: string): Promise<void> {
+    const cached = this.sessionMediaCache.get(sessionId);
     this.sessionMediaCache.delete(sessionId);
+    if (cached && !cached.requiresAuth) return;
+    if (sessionId.startsWith('share-')) return;
     try {
       const accessToken = await this.getValidAccessToken();
       await this.fetchFn(`${PICKER_API_BASE}/sessions/${encodeURIComponent(sessionId)}`, {
@@ -367,13 +477,22 @@ export class GooglePhotosService {
     this.pruneExpiredSessionCaches();
     const cached = this.sessionMediaCache.get(sessionId);
     if (cached) {
+      const importedIds = this.getImportedIdsSet();
       return {
-        mediaItems: [...cached.items.values()].map(stripBaseUrl),
+        mediaItems: [...cached.items.values()].map((record) => ({
+          ...stripBaseUrl(record),
+          alreadyImported: importedIds.has(record.id),
+        })),
         skippedVideosCount: cached.skippedVideosCount,
       };
     }
 
+    if (sessionId.startsWith('share-')) {
+      throw notFound('This Google Photos link session expired. Load the link again.');
+    }
+
     const accessToken = await this.getValidAccessToken();
+    const importedIds = this.getImportedIdsSet();
     const collected = new Map<string, CachedMediaRecord>();
     let skippedVideosCount = 0;
     let pageToken: string | undefined;
@@ -415,6 +534,7 @@ export class GooglePhotosService {
           height: Number.isFinite(height) ? height : 0,
           createTime: raw.createTime ?? null,
           previewUrl: `/api/v1/integrations/google-photos/sessions/${encodeURIComponent(sessionId)}/preview/${encodeURIComponent(raw.id)}`,
+          alreadyImported: importedIds.has(raw.id),
           baseUrl,
         });
       }
@@ -427,6 +547,7 @@ export class GooglePhotosService {
       items: collected,
       skippedVideosCount,
       cachedAt: Date.now(),
+      requiresAuth: true,
     });
 
     return {
@@ -439,11 +560,15 @@ export class GooglePhotosService {
     sessionId: string,
     mediaItemId: string,
   ): Promise<{ buffer: Buffer; contentType: string }> {
-    const record = await this.resolveCachedMedia(sessionId, mediaItemId);
-    const accessToken = await this.getValidAccessToken();
-    const res = await this.fetchFn(`${record.baseUrl}=w480-h640`, {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    });
+    const { record, requiresAuth } = await this.resolveCachedMedia(sessionId, mediaItemId);
+    const headers: Record<string, string> = {};
+    if (requiresAuth) {
+      const accessToken = await this.getValidAccessToken();
+      headers.Authorization = `Bearer ${accessToken}`;
+    } else {
+      assertGoogleUserContentUrl(record.baseUrl);
+    }
+    const res = await this.fetchFn(`${record.baseUrl}=w480-h640`, { headers });
 
     if (!res.ok) {
       throw new HttpError(502, 'GOOGLE_PHOTO_FETCH_ERROR', 'Could not load preview from Google Photos');
@@ -470,16 +595,17 @@ export class GooglePhotosService {
       this.items.getById(input.itemId); // ensure item exists before downloading
     }
 
-    const accessToken = await this.getValidAccessToken();
-
     // Ensure session media cache is populated
     if (!this.sessionMediaCache.has(sessionId)) {
       await this.listSessionMedia(sessionId);
     }
+    const sessionEntry = this.sessionMediaCache.get(sessionId);
+    const requiresAuth = sessionEntry?.requiresAuth ?? !sessionId.startsWith('share-');
+    const accessToken = requiresAuth ? await this.getValidAccessToken() : null;
 
     const downloaded: Array<{ record: CachedMediaRecord; title?: string; buffer: Buffer }> = [];
     for (const entry of input.mediaItems) {
-      const record = await this.resolveCachedMedia(sessionId, entry.id);
+      const { record } = await this.resolveCachedMedia(sessionId, entry.id);
       const buffer = await this.downloadFullPhoto(record.baseUrl, accessToken);
       downloaded.push({ record, title: entry.title, buffer });
     }
@@ -549,6 +675,8 @@ export class GooglePhotosService {
       createdItems.reverse();
     }
 
+    this.recordImportedIds(downloaded.map((d) => d.record.id));
+
     // Best-effort cleanup of picker session once imported
     void this.deletePickerSession(sessionId);
 
@@ -559,11 +687,15 @@ export class GooglePhotosService {
     };
   }
 
-  private async downloadFullPhoto(baseUrl: string, accessToken: string): Promise<Buffer> {
+  private async downloadFullPhoto(baseUrl: string, accessToken: string | null): Promise<Buffer> {
+    const headers: Record<string, string> = {};
+    if (accessToken) {
+      headers.Authorization = `Bearer ${accessToken}`;
+    } else {
+      assertGoogleUserContentUrl(baseUrl);
+    }
     // Request =w2048-h2048 so Google Photos delivers high-res JPEG/WebP (auto-transcoding iPhone HEIC/RAW)
-    const res = await this.fetchFn(`${baseUrl}=w2048-h2048`, {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    });
+    const res = await this.fetchFn(`${baseUrl}=w2048-h2048`, { headers });
     if (!res.ok) {
       throw new HttpError(502, 'GOOGLE_PHOTO_DOWNLOAD_ERROR', 'Failed to download photo from Google Photos');
     }
@@ -577,16 +709,117 @@ export class GooglePhotosService {
     return buf;
   }
 
-  private async resolveCachedMedia(sessionId: string, mediaItemId: string): Promise<CachedMediaRecord> {
+  private async resolveCachedMedia(
+    sessionId: string,
+    mediaItemId: string,
+  ): Promise<{ record: CachedMediaRecord; requiresAuth: boolean }> {
     if (!this.sessionMediaCache.has(sessionId)) {
       await this.listSessionMedia(sessionId);
     }
     const entry = this.sessionMediaCache.get(sessionId);
     const record = entry?.items.get(mediaItemId);
-    if (!record) {
+    if (!entry || !record) {
       throw notFound(`Selected Google Photo ${mediaItemId} not found in session`);
     }
-    return record;
+    return { record, requiresAuth: entry.requiresAuth };
+  }
+
+  private async fetchGooglePhotosSharePage(initialUrl: string): Promise<{ html: string; finalUrl: string }> {
+    let currentUrl = initialUrl;
+
+    for (let hop = 0; hop < 6; hop++) {
+      let res: Response;
+      try {
+        res = await this.fetchFn(currentUrl, {
+          method: 'GET',
+          redirect: 'manual',
+          headers: {
+            'user-agent': SHARE_USER_AGENT,
+            accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+            'accept-language': 'en-US,en;q=0.9',
+          },
+        });
+      } catch {
+        throw new HttpError(502, 'GOOGLE_SHARE_FETCH_ERROR', 'Could not reach Google Photos. Check your connection and try again.');
+      }
+
+      if (res.status >= 300 && res.status < 400) {
+        const location = res.headers.get('location');
+        if (!location) {
+          throw new HttpError(502, 'GOOGLE_SHARE_FETCH_ERROR', 'Google Photos returned an incomplete redirect.');
+        }
+        const nextUrl = new URL(location, currentUrl).toString();
+        const nextHost = new URL(nextUrl).hostname.toLowerCase();
+        if (nextHost === 'accounts.google.com') {
+          throw badRequest(
+            'That link requires signing in to Google. In Google Photos, tap Share → Create link so the link can be opened here.',
+          );
+        }
+        currentUrl = validateGooglePhotosShareUrl(nextUrl);
+        continue;
+      }
+
+      if (res.status === 404) {
+        throw badRequest('That Google Photos link wasn’t found. Check that the full link was copied and link sharing is still on.');
+      }
+      if (!res.ok) {
+        throw new HttpError(502, 'GOOGLE_SHARE_FETCH_ERROR', `Google Photos returned status ${res.status} for that link.`);
+      }
+
+      const html = await res.text();
+      return { html, finalUrl: res.url || currentUrl };
+    }
+
+    throw new HttpError(502, 'GOOGLE_SHARE_FETCH_ERROR', 'Too many redirects while loading that Google Photos link.');
+  }
+
+  private getSavedAlbums(): SavedGooglePhotosAlbumDTO[] {
+    const raw = this.getMeta<SavedGooglePhotosAlbumDTO[]>(META_SAVED_ALBUMS_KEY);
+    return Array.isArray(raw) ? raw : [];
+  }
+
+  private findSavedAlbumByUrl(inputUrl: string, resolvedUrl: string): SavedGooglePhotosAlbumDTO | null {
+    const clean = (u: string) => u.trim().replace(/\/+$/, '');
+    const a = clean(inputUrl);
+    const b = clean(resolvedUrl);
+    return this.getSavedAlbums().find((album) => {
+      const saved = clean(album.url);
+      return saved === a || saved === b;
+    }) ?? null;
+  }
+
+  private upsertSavedAlbum(input: {
+    id?: string;
+    url: string;
+    title: string;
+    photoCount: number;
+  }): SavedGooglePhotosAlbumDTO {
+    const existing = this.getSavedAlbums();
+    const id = input.id ?? crypto.randomUUID();
+    const entry: SavedGooglePhotosAlbumDTO = {
+      id,
+      url: input.url,
+      title: input.title.trim().slice(0, 120) || 'Google Photos album',
+      photoCount: input.photoCount,
+      lastSyncedAt: new Date().toISOString(),
+    };
+    const next = [entry, ...existing.filter((album) => album.id !== id)].slice(0, MAX_SAVED_ALBUMS);
+    this.setMeta(META_SAVED_ALBUMS_KEY, next);
+    return entry;
+  }
+
+  private getImportedIdsSet(): Set<string> {
+    const raw = this.getMeta<string[]>(META_IMPORTED_IDS_KEY);
+    return new Set(Array.isArray(raw) ? raw : []);
+  }
+
+  private recordImportedIds(ids: string[]): void {
+    if (ids.length === 0) return;
+    const existing = this.getMeta<string[]>(META_IMPORTED_IDS_KEY);
+    const list = Array.isArray(existing) ? existing : [];
+    const merged = [...new Set([...list, ...ids])];
+    const bounded = merged.length > MAX_IMPORTED_IDS ? merged.slice(-MAX_IMPORTED_IDS) : merged;
+    this.setMeta(META_IMPORTED_IDS_KEY, bounded);
   }
 
   private async getValidAccessToken(): Promise<string> {
@@ -759,6 +992,345 @@ export class GooglePhotosService {
 function stripBaseUrl(record: CachedMediaRecord): PickedPhotoItem {
   const { baseUrl: _omitted, ...publicItem } = record;
   return publicItem;
+}
+
+const ALLOWED_SHARE_HOSTS = new Set(['photos.app.goo.gl', 'photos.google.com', 'goo.gl']);
+
+export function validateGooglePhotosShareUrl(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    throw badRequest('Paste a Google Photos share link (photos.app.goo.gl/… or photos.google.com/share/…)');
+  }
+  const withScheme = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  let parsed: URL;
+  try {
+    parsed = new URL(withScheme);
+  } catch {
+    throw badRequest('That doesn’t look like a valid link. Paste a Google Photos share link.');
+  }
+
+  if (parsed.protocol === 'http:') {
+    parsed.protocol = 'https:';
+  }
+  if (parsed.protocol !== 'https:') {
+    throw badRequest('Paste a Google Photos share link starting with https://');
+  }
+
+  const host = parsed.hostname.toLowerCase();
+  if (!ALLOWED_SHARE_HOSTS.has(host)) {
+    throw badRequest('Paste a Google Photos share link (photos.app.goo.gl/… or photos.google.com/share/…)');
+  }
+
+  if (host === 'photos.app.goo.gl' && parsed.pathname.replace(/^\/+|\/+$/g, '').length < 3) {
+    throw badRequest('Paste the full Google Photos share link (for example https://photos.app.goo.gl/…).');
+  }
+
+  if (host === 'goo.gl' && !parsed.pathname.startsWith('/photos/')) {
+    throw badRequest('Only Google Photos share links are supported.');
+  }
+
+  if (host === 'photos.google.com' && !/^\/(?:u\/\d+\/)?(?:share|album)\//.test(parsed.pathname)) {
+    throw badRequest(
+      'Paste a Google Photos share link — in Google Photos, tap Share → Create link rather than copying the address bar.',
+    );
+  }
+
+  return parsed.toString();
+}
+
+function assertGoogleUserContentUrl(rawUrl: string): void {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    throw badRequest('Invalid Google Photos image URL');
+  }
+  const host = parsed.hostname.toLowerCase();
+  if (parsed.protocol !== 'https:' || !(host === 'googleusercontent.com' || host.endsWith('.googleusercontent.com'))) {
+    throw badRequest('Unexpected Google Photos media host');
+  }
+}
+
+function isGooglePhotoImageUrl(raw: string): boolean {
+  if (!raw.startsWith('https://')) return false;
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    return false;
+  }
+  const host = parsed.hostname.toLowerCase();
+  if (!host.endsWith('.googleusercontent.com')) return false;
+  const pathname = parsed.pathname;
+  if (pathname.startsWith('/a/') || pathname.startsWith('/a-/') || pathname.startsWith('/static/')) {
+    return false;
+  }
+  return pathname.startsWith('/pw/') || pathname.length > 36;
+}
+
+function normalizeGooglePhotoBaseUrl(raw: string): string {
+  const eqIdx = raw.indexOf('=');
+  return eqIdx > 0 ? raw.slice(0, eqIdx) : raw;
+}
+
+function decodeHtmlEntities(input: string): string {
+  return input
+    .replace(/&amp;/g, '&')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&#x27;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&#(\d+);/g, (_, num) => String.fromCharCode(Number(num)));
+}
+
+function extractPageTitle(html: string): string | null {
+  const ogMatch =
+    html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i) ??
+    html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:title["']/i) ??
+    html.match(/<title[^>]*>([^<]+)<\/title>/i);
+  if (!ogMatch?.[1]) return null;
+  const cleaned = decodeHtmlEntities(ogMatch[1])
+    .replace(/\s*[–—-]\s*Google Photos\s*$/i, '')
+    .trim();
+  if (!cleaned || /^(google photos|shared album|sign in|new photo)$/i.test(cleaned)) {
+    return null;
+  }
+  return cleaned.slice(0, 120);
+}
+
+function extractInitDataPayloads(html: string): unknown[] {
+  const payloads: unknown[] = [];
+  const marker = 'AF_initDataCallback(';
+  let pos = 0;
+
+  while (pos < html.length) {
+    const start = html.indexOf(marker, pos);
+    if (start === -1) break;
+    const dataKeyIdx = html.indexOf('data:', start + marker.length);
+    const scriptEnd = html.indexOf('</script>', start + marker.length);
+    if (dataKeyIdx === -1 || (scriptEnd !== -1 && dataKeyIdx > scriptEnd)) {
+      pos = start + marker.length;
+      continue;
+    }
+
+    let i = dataKeyIdx + 5;
+    while (i < html.length && /\s/.test(html[i]!)) i++;
+    const openChar = html[i];
+    if (openChar !== '[' && openChar !== '{') {
+      pos = i;
+      continue;
+    }
+
+    const end = findBalancedJsonEnd(html, i);
+    if (end === -1) {
+      pos = i + 1;
+      continue;
+    }
+
+    const slice = html.slice(i, end);
+    try {
+      payloads.push(JSON.parse(slice));
+    } catch {
+      // Ignore non-JSON callback blocks
+    }
+    pos = end;
+  }
+
+  return payloads;
+}
+
+function findBalancedJsonEnd(source: string, start: number): number {
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+
+  for (let i = start; i < source.length; i++) {
+    const ch = source[i]!;
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === '\\') {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+    } else if (ch === '[' || ch === '{') {
+      depth += 1;
+    } else if (ch === ']' || ch === '}') {
+      depth -= 1;
+      if (depth === 0) return i + 1;
+    }
+  }
+  return -1;
+}
+
+function hasVideoMetadata(node: unknown, depth = 0): boolean {
+  if (depth > 4 || node === null || node === undefined) return false;
+  if (typeof node === 'object') {
+    if (Array.isArray(node)) {
+      return node.some((entry) => hasVideoMetadata(entry, depth + 1));
+    }
+    const obj = node as Record<string, unknown>;
+    if ('76647426' in obj) return true;
+    return Object.values(obj).some((val) => hasVideoMetadata(val, depth + 1));
+  }
+  return false;
+}
+
+function extractTimestampIso(node: unknown[]): string | null {
+  for (const candidate of [node[2], node[5]]) {
+    if (typeof candidate === 'number' && Number.isFinite(candidate) && candidate >= 946684800000 && candidate <= 4102444800000) {
+      return new Date(candidate).toISOString();
+    }
+  }
+  return null;
+}
+
+function hashPhotoUrl(baseUrl: string): string {
+  return `gp_${crypto.createHash('sha256').update(baseUrl).digest('hex').slice(0, 16)}`;
+}
+
+interface ExtractedSharedPhoto {
+  id: string;
+  baseUrl: string;
+  width: number;
+  height: number;
+  createTime: string | null;
+}
+
+export function extractSharedPhotosFromHtml(html: string): {
+  title: string | null;
+  photos: ExtractedSharedPhoto[];
+  skippedVideosCount: number;
+} {
+  const title = extractPageTitle(html);
+  const byBaseUrl = new Map<string, ExtractedSharedPhoto>();
+  let skippedVideosCount = 0;
+
+  const payloads = extractInitDataPayloads(html);
+
+  const visit = (node: unknown) => {
+    if (!Array.isArray(node)) {
+      if (node && typeof node === 'object') {
+        for (const val of Object.values(node as Record<string, unknown>)) visit(val);
+      }
+      return;
+    }
+
+    // Standard Google Photos media item tuple: [itemId, [baseUrl, width, height, ...], timestampMs?, ...]
+    if (
+      node.length >= 2 &&
+      Array.isArray(node[1]) &&
+      typeof node[1][0] === 'string' &&
+      isGooglePhotoImageUrl(node[1][0]) &&
+      typeof node[1][1] === 'number' &&
+      typeof node[1][2] === 'number'
+    ) {
+      const width = Math.round(node[1][1]);
+      const height = Math.round(node[1][2]);
+      if (width > 50 && height > 50) {
+        if (hasVideoMetadata(node.slice(2))) {
+          skippedVideosCount += 1;
+          return;
+        }
+        const baseUrl = normalizeGooglePhotoBaseUrl(node[1][0]);
+        if (!byBaseUrl.has(baseUrl)) {
+          const id =
+            typeof node[0] === 'string' && node[0].trim().length >= 6
+              ? node[0].trim()
+              : hashPhotoUrl(baseUrl);
+          byBaseUrl.set(baseUrl, {
+            id,
+            baseUrl,
+            width,
+            height,
+            createTime: extractTimestampIso(node),
+          });
+        }
+        return;
+      }
+    }
+
+    // Direct media tuple fallback inside payload: [baseUrl, width, height, ...]
+    if (
+      node.length >= 3 &&
+      typeof node[0] === 'string' &&
+      isGooglePhotoImageUrl(node[0]) &&
+      typeof node[1] === 'number' &&
+      typeof node[2] === 'number'
+    ) {
+      const width = Math.round(node[1]);
+      const height = Math.round(node[2]);
+      if (width > 50 && height > 50) {
+        const baseUrl = normalizeGooglePhotoBaseUrl(node[0]);
+        if (!byBaseUrl.has(baseUrl)) {
+          byBaseUrl.set(baseUrl, {
+            id: hashPhotoUrl(baseUrl),
+            baseUrl,
+            width,
+            height,
+            createTime: null,
+          });
+        }
+        return;
+      }
+    }
+
+    for (const child of node) {
+      visit(child);
+    }
+  };
+
+  for (const payload of payloads) {
+    visit(payload);
+  }
+
+  // Layer 2 fallback: regex scan for [baseUrl, width, height] if AF_initDataCallback parsing found nothing
+  if (byBaseUrl.size === 0 && skippedVideosCount === 0) {
+    const regex = /\["(https:\/\/lh3\.googleusercontent\.com\/pw\/[^"\\]+)",\s*(\d+),\s*(\d+)/g;
+    let match: RegExpExecArray | null;
+    while ((match = regex.exec(html)) !== null) {
+      const baseUrl = normalizeGooglePhotoBaseUrl(match[1]!);
+      const width = Number(match[2]);
+      const height = Number(match[3]);
+      if (width > 50 && height > 50 && !byBaseUrl.has(baseUrl)) {
+        byBaseUrl.set(baseUrl, {
+          id: hashPhotoUrl(baseUrl),
+          baseUrl,
+          width,
+          height,
+          createTime: null,
+        });
+      }
+    }
+  }
+
+  // Layer 3 fallback: single-photo og:image meta tag
+  if (byBaseUrl.size === 0 && skippedVideosCount === 0) {
+    const ogImg =
+      html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["'](https:\/\/[^"']+)["']/i) ??
+      html.match(/<meta[^>]+content=["'](https:\/\/[^"']+)["'][^>]+property=["']og:image["']/i);
+    if (ogImg?.[1] && isGooglePhotoImageUrl(ogImg[1])) {
+      const baseUrl = normalizeGooglePhotoBaseUrl(ogImg[1]);
+      byBaseUrl.set(baseUrl, {
+        id: hashPhotoUrl(baseUrl),
+        baseUrl,
+        width: 0,
+        height: 0,
+        createTime: null,
+      });
+    }
+  }
+
+  return {
+    title,
+    photos: [...byBaseUrl.values()],
+    skippedVideosCount,
+  };
 }
 
 interface GooglePickerSessionRaw {

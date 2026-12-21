@@ -19,6 +19,10 @@ const UNTITLED = 'Untitled item';
 interface ReviewProps {
   sessionId: string;
   media: PickedMedia;
+  /** Optional album or source title shown in the header. */
+  sourceTitle?: string | null;
+  /** Label for going back to pick another set of photos. */
+  restartLabel?: string;
   /** Set when the photos join an existing item. */
   itemId?: string;
   fields: ItemFields;
@@ -28,11 +32,32 @@ interface ReviewProps {
   onImported?: () => void;
 }
 
-export function GooglePhotosReview({ sessionId, media, itemId, fields, onChange, onRestart, onImporting, onImported }: ReviewProps) {
+const isSyntheticName = (filename: string) => /^photo-\d+\.[a-z0-9]+$/i.test(filename);
+
+export function GooglePhotosReview({
+  sessionId,
+  media,
+  sourceTitle,
+  restartLabel = 'Pick different photos',
+  itemId,
+  fields,
+  onChange,
+  onRestart,
+  onImporting,
+  onImported,
+}: ReviewProps) {
   const close = useCloseDialog();
   const { itemsById, tags, refresh } = useCatalogue();
   const { toast, openItem } = useUI();
-  const [picked, setPicked] = useState(() => media.mediaItems.map((photo) => ({ photo, on: true, title: titleFromFilename(photo.filename) })));
+  const alreadyCount = media.mediaItems.filter((photo) => photo.alreadyImported).length;
+  const hasNew = alreadyCount < media.mediaItems.length;
+  const [picked, setPicked] = useState(() =>
+    media.mediaItems.map((photo) => ({
+      photo,
+      on: !photo.alreadyImported,
+      title: isSyntheticName(photo.filename) ? '' : titleFromFilename(photo.filename),
+    })),
+  );
   // A title typed beforehand describes one thing.
   const [separate, setSeparate] = useState(!fields.title.trim());
   const [showDetails, setShowDetails] = useState(false);
@@ -45,6 +70,8 @@ export function GooglePhotosReview({ sessionId, media, itemId, fields, onChange,
   const suggested = chosen[0]?.title || UNTITLED;
   const update = (id: string, patch: Partial<(typeof picked)[number]>) =>
     setPicked((list) => list.map((p) => (p.photo.id === id ? { ...p, ...patch } : p)));
+  const selectAll = () => setPicked((list) => list.map((p) => ({ ...p, on: true })));
+  const selectNewOnly = () => setPicked((list) => list.map((p) => ({ ...p, on: !p.photo.alreadyImported })));
 
   const request = (): GooglePhotosImport => {
     const mediaItems = chosen.map((p) => ({ id: p.photo.id }));
@@ -94,11 +121,26 @@ export function GooglePhotosReview({ sessionId, media, itemId, fields, onChange,
       <DialogBody>
         <fieldset disabled={busy} className="contents">
           <div className="mb-4 flex items-start justify-between gap-4">
-            <div>
+            <div className="min-w-0">
+              {sourceTitle && <p className="mb-0.5 truncate text-[0.8125rem] font-medium text-ink-3">{sourceTitle}</p>}
               <p className="font-medium tabular-nums" aria-live="polite">
                 {count === picked.length ? plural(count, 'photo') : `${count} of ${picked.length} photos`}
                 {item && <span className="font-normal text-ink-2"> for {item.title}</span>}
               </p>
+              {alreadyCount > 0 && (
+                <p className="mt-0.5 text-[0.8125rem] text-ink-3">
+                  {hasNew
+                    ? `${plural(alreadyCount, 'photo')} already in Lifelog ${alreadyCount === 1 ? 'was' : 'were'} unchecked.`
+                    : 'All photos in this link were already imported. Select any to import again.'}{' '}
+                  <button
+                    type="button"
+                    onClick={count === picked.length && hasNew ? selectNewOnly : selectAll}
+                    className="font-medium text-accent hover:underline"
+                  >
+                    {count === picked.length && hasNew ? 'New only' : 'Select all'}
+                  </button>
+                </p>
+              )}
               {media.skippedVideosCount > 0 && (
                 <p className="mt-0.5 text-[0.8125rem] text-ink-3">
                   {media.skippedVideosCount === 1 ? '1 video was' : `${media.skippedVideosCount} videos were`} skipped. Lifelog catalogues photos.
@@ -106,7 +148,7 @@ export function GooglePhotosReview({ sessionId, media, itemId, fields, onChange,
               )}
             </div>
             <button type="button" onClick={onRestart} className="shrink-0 font-medium text-accent hover:underline">
-              Pick different photos
+              {restartLabel}
             </button>
           </div>
 
@@ -145,6 +187,11 @@ export function GooglePhotosReview({ sessionId, media, itemId, fields, onChange,
                   >
                     <Check className="size-3.5" strokeWidth={3.2} />
                   </span>
+                  {photo.alreadyImported && (
+                    <span className="absolute right-2 bottom-2 rounded-full bg-black/60 px-2 py-0.5 text-[0.6875rem] font-medium text-white backdrop-blur-sm">
+                      Imported
+                    </span>
+                  )}
                   {!itemId && !batch && count > 1 && photo === chosen[0]?.photo && (
                     <span className="absolute bottom-2 left-2 rounded-full bg-black/50 px-2.5 py-1 text-xs font-medium text-white backdrop-blur-sm">Cover</span>
                   )}

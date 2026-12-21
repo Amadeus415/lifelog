@@ -1,9 +1,10 @@
 import { Images } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { looksLikeGooglePhotosShareUrl } from '../hooks/useGooglePhotos';
 import { overlayOpen } from '../hooks/useOverlay';
 import { useUI } from '../hooks/useUI';
 
-/** Drop photos anywhere in the window to start adding them. */
+/** Drop or paste photos (or a Google Photos share link) anywhere in the window to start adding them. */
 export function DropAnywhere() {
   const { openDialog } = useUI();
   const [over, setOver] = useState(false);
@@ -25,13 +26,33 @@ export function DropAnywhere() {
       e.preventDefault();
       if (!overlayOpen()) openDialog({ type: 'add', files: [...e.dataTransfer!.files] });
     };
+    const onPaste = (e: ClipboardEvent) => {
+      if (e.defaultPrevented || overlayOpen()) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
+
+      const files = [...(e.clipboardData?.files ?? [])].filter((file) => file.type.startsWith('image/'));
+      if (files.length > 0) {
+        e.preventDefault();
+        openDialog({ type: 'add', files });
+        return;
+      }
+
+      const text = e.clipboardData?.getData('text/plain')?.trim() ?? '';
+      if (text && looksLikeGooglePhotosShareUrl(text)) {
+        e.preventDefault();
+        openDialog({ type: 'google-photos', initialUrl: text });
+      }
+    };
     window.addEventListener('dragover', onDragOver);
     window.addEventListener('dragleave', onDragLeave);
     window.addEventListener('drop', onDrop);
+    window.addEventListener('paste', onPaste);
     return () => {
       window.removeEventListener('dragover', onDragOver);
       window.removeEventListener('dragleave', onDragLeave);
       window.removeEventListener('drop', onDrop);
+      window.removeEventListener('paste', onPaste);
     };
   }, [openDialog]);
 

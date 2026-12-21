@@ -12,6 +12,12 @@ const CreateSessionSchema = z.object({
   maxItemCount: z.number().int().min(1).max(50).optional(),
 });
 
+const ShareLinkSchema = z.object({
+  url: z.string().trim().min(1, 'Paste a Google Photos share link').max(2048),
+  saveAlbum: z.boolean().optional(),
+  albumTitle: z.string().trim().max(120).optional(),
+});
+
 const ImportMediaSchema = z.object({
   mode: z.enum(['one_item', 'separate_items', 'attach_to_item']).default('separate_items'),
   itemId: z.string().trim().min(1).optional(),
@@ -32,7 +38,7 @@ const ImportMediaSchema = z.object({
       }),
     )
     .min(1, 'Select at least one photo to import')
-    .max(50),
+    .max(100),
 });
 
 function resolveRequestOrigin(req: Request): string {
@@ -178,6 +184,25 @@ export function createGooglePhotosRouter(googlePhotos: GooglePhotosService): Rou
     try {
       const clearConfig = req.query.clearConfig === 'true' || req.query.clearConfig === '1';
       await googlePhotos.disconnect({ clearConfig });
+      res.json(googlePhotos.getStatus(resolveRequestOrigin(req)));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/share-link', async (req, res, next) => {
+    try {
+      const parsed = ShareLinkSchema.parse(req.body ?? {});
+      const result = await googlePhotos.loadShareLink(parsed);
+      res.status(201).json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.delete('/albums/:albumId', (req, res, next) => {
+    try {
+      googlePhotos.deleteSavedAlbum(String(req.params.albumId));
       res.json(googlePhotos.getStatus(resolveRequestOrigin(req)));
     } catch (err) {
       next(err);

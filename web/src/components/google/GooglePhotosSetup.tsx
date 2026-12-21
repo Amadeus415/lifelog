@@ -1,4 +1,4 @@
-import { ArrowUpRight, Check, Copy } from 'lucide-react';
+import { ArrowUpRight, Check, Copy, Upload } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
 import { connectGooglePhotos } from '../../hooks/useGooglePhotos';
 import { useUI, type GooglePhotosTarget } from '../../hooks/useUI';
@@ -12,6 +12,30 @@ export function GooglePhotosSetup({ status, target, onDone }: { status: GooglePh
   const [clientId, setClientId] = useState('');
   const [clientSecret, setClientSecret] = useState('');
   const [busy, setBusy] = useState(false);
+  const jsonInput = useRef<HTMLInputElement>(null);
+
+  const importJsonFile = async (file: File) => {
+    try {
+      const parsed = JSON.parse(await file.text()) as {
+        web?: { client_id?: string; client_secret?: string };
+        installed?: { client_id?: string; client_secret?: string };
+        client_id?: string;
+        client_secret?: string;
+      };
+      const block = parsed.web ?? parsed.installed ?? parsed;
+      const id = block.client_id?.trim() ?? '';
+      const secret = block.client_secret?.trim() ?? '';
+      if (!id || !secret) {
+        toast('That JSON file is missing client_id or client_secret.', { tone: 'error' });
+        return;
+      }
+      setClientId(id);
+      setClientSecret(secret);
+      toast('Loaded credentials from JSON file');
+    } catch {
+      toast('Could not read that JSON file. Download the OAuth client JSON from Google Cloud Console.', { tone: 'error' });
+    }
+  };
 
   const save = async () => {
     setBusy(true);
@@ -47,7 +71,24 @@ export function GooglePhotosSetup({ status, target, onDone }: { status: GooglePh
           <CopyField value={status.redirectUri} label="Authorized redirect URI" />
           <LocalOnlyNote status={status} />
         </Step>
-        <Step n={3} title="Paste its credentials">
+        <Step n={3} title="Upload JSON or paste credentials">
+          <input
+            ref={jsonInput}
+            type="file"
+            accept=".json,application/json"
+            hidden
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) void importJsonFile(file);
+              e.target.value = '';
+            }}
+          />
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <Button icon={Upload} onClick={() => jsonInput.current?.click()}>
+              Import client_secret.json
+            </Button>
+            <span className="text-[0.8125rem] text-ink-3">or paste below</span>
+          </div>
           <div className="mt-1 space-y-3">
             <Field label="Client ID">
               <input

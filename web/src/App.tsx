@@ -79,8 +79,9 @@ export function App() {
     return () => input?.removeEventListener('cancel', onCancel);
   }, [openDialog]);
 
-  // The phone's own photo picker opens at once, unless there's a second library to choose from.
-  const addPhotos = () => (googlePhotos.status?.connected ? openDialog({ type: 'add' }) : picker.current?.click());
+  // The phone's own photo picker opens at once, unless Google Photos is set up to choose from too.
+  const addPhotos = () =>
+    googlePhotos.status?.connected || googlePhotos.status?.savedAlbums.length ? openDialog({ type: 'add' }) : picker.current?.click();
 
   return (
     <div className="flex min-h-dvh">

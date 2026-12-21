@@ -51,6 +51,26 @@ export async function disconnectGooglePhotos() {
   setStatus(await api.googlePhotos.disconnect());
 }
 
+export async function deleteSavedGooglePhotosAlbum(albumId: string) {
+  setStatus(await api.googlePhotos.deleteAlbum(albumId));
+}
+
+/** True when pasted text is a Google Photos share link (photos.app.goo.gl/… or photos.google.com/share/…). */
+export function looksLikeGooglePhotosShareUrl(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed || /\s/.test(trimmed)) return false;
+  try {
+    const url = new URL(/^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`);
+    const host = url.hostname.toLowerCase();
+    if (host === 'photos.app.goo.gl') return url.pathname.replace(/^\/+|\/+$/g, '').length >= 3;
+    if (host === 'goo.gl') return url.pathname.startsWith('/photos/');
+    if (host === 'photos.google.com') return /^\/(?:u\/\d+\/)?(?:share|album)\//.test(url.pathname);
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 /** `watch` re-checks on opening, and whenever you come back to the tab while not yet connected. */
 export function useGooglePhotos({ watch = false } = {}) {
   const current = useSyncExternalStore(subscribe, () => state);

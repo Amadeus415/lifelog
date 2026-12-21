@@ -14,6 +14,7 @@ import type {
   PickerSession,
   Section,
   SectionFields,
+  ShareLinkResult,
 } from '../types';
 
 const BASE = '/api/v1';
@@ -136,6 +137,10 @@ export const api = {
     media: (id: string) => request<PickedMedia>('GET', `${pickerSession(id)}/media`),
     import: (id: string, body: GooglePhotosImport) =>
       request<{ items: Item[]; photos: Photo[]; importedCount: number }>('POST', `${pickerSession(id)}/import`, body),
+    loadShareLink: (body: { url: string; saveAlbum?: boolean; albumTitle?: string }) =>
+      request<ShareLinkResult>('POST', `${GOOGLE_PHOTOS}/share-link`, body),
+    deleteAlbum: (albumId: string) =>
+      request<GooglePhotosStatus>('DELETE', `${GOOGLE_PHOTOS}/albums/${encodeURIComponent(albumId)}`),
   },
 
   demo: {
