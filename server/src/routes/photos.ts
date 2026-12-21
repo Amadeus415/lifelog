@@ -1,0 +1,85 @@
+import { Router } from 'express';
+import multer from 'multer';
+import type { AppConfig } from '../config.js';
+import { badRequest } from '../middleware/error.js';
+import type { ItemService } from '../services/items.js';
+import type { MediaService } from '../services/media.js';
+
+export function createPhotosRouter(
+  media: MediaService,
+  items: ItemService,
+  config: AppConfig,
+): Router {
+  const router = Router();
+
+  const upload = multer({
+    storage: multer.memoryStorage(),
+    limits: {
+      fileSize: config.maxUploadBytes,
+      files: 20,
+    },
+    fileFilter: (_req, file, cb) => {
+      if (file.mimetype.startsWith('image/')) {
+        cb(null, true);
+      } else {
+        cb(badRequest(`File '${file.originalname}' is not an image`));
+      }
+    },
+  });
+
+  // Upload one or more photos via multipart field "photos" or "photo"
+  router.post(
+    '/',
+    upload.fields([
+      { name: 'photos', maxCount: 20 },
+      { name: 'photo', maxCount: 1 },
+    ]),
+    async (req, res, next) => {
+      try {
+        const filesMap = (req.files ?? {}) as Record<string, Express.Multer.File[]>;
+        const files = [...(filesMap.photo ?? []), ...(filesMap.photos ?? [])];
+
+        if (files.length === 0) {
+          throw badRequest('At least one image file is required in "photo" or "photos" field');
+        }
+
+        const itemId = typeof req.body?.itemId === 'string' && req.body.itemId.trim() ? req.body.itemId.trim() : null;
+        if (itemId) {
+          // Verify item exists before saving files
+          items.getById(itemId);
+        }
+
+        const saved = [];
+        for (const file of files) {
+          const photo = await media.saveImageBuffer(file.buffer, {
+            originalName: file.originalname,
+            itemId,
+          });
+          saved.push(photo);
+        }
+
+        res.status(201).json({
+          photos: saved,
+          photo: saved[0] ?? null,
+        });
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  router.get('/unattached', (_req, res) => {
+    res.json({ photos: media.listUnattached() });
+  });
+
+  router.get('/:id', (req, res) => {
+    res.json({ photo: media.getById(req.params.id) });
+  });
+
+  router.delete('/:id', (req, res) => {
+    media.deletePhoto(req.params.id);
+    res.status(204).send();
+  });
+
+  return router;
+}

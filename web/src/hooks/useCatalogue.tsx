@@ -1,0 +1,349 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { api } from '../api/client';
+import { enqueue, hasPendingEdits } from '../api/queue';
+import type {
+  BulkAction, Item, ItemFields, ItemPatch, Kit, KitEntry, KitEntryPatch, KitFields, Section, SectionFields,
+} from '../types';
+import { weighKit } from '../utils/kits';
+import { useUI } from './useUI';
+
+/**
+ * One in-memory copy of the whole catalogue. Edits show immediately, then save; if a save fails
+ * we say so and reload the truth from the server. Mutations resolve to null/false on failure
+ * (already reported), so callers only need to check whether to carry on.
+ */
+interface CatalogueValue {
+  status: 'loading' | 'ready' | 'error';
+  error: string;
+  items: Item[];
+  itemsById: Map<string, Item>;
+  sections: Section[];
+  kits: Kit[];
+  tags: string[];
+  brands: string[];
+  colors: string[];
+  refresh: () => Promise<void>;
+
+  createItem: (fields: ItemFields, photos: File[]) => Promise<Item | null>;
+  updateItem: (id: string, patch: ItemPatch) => Promise<boolean>;
+  removeItem: (id: string) => Promise<boolean>;
+  addPhotos: (id: string, photos: File[]) => Promise<boolean>;
+  removePhoto: (itemId: string, photoId: string) => Promise<boolean>;
+  bulk: (ids: string[], action: BulkAction) => Promise<boolean>;
+
+  createSection: (fields: SectionFields) => Promise<Section | null>;
+  updateSection: (id: string, patch: Partial<SectionFields>) => Promise<boolean>;
+  moveSection: (id: string, by: -1 | 1) => Promise<void>;
+  removeSection: (id: string) => Promise<boolean>;
+
+  kitEntries: (id: string) => KitEntry[] | undefined;
+  loadKit: (id: string) => Promise<void>;
+  createKit: (fields: KitFields, itemIds: string[]) => Promise<Kit | null>;
+  updateKit: (id: string, patch: Partial<KitFields>) => Promise<boolean>;
+  removeKit: (id: string) => Promise<boolean>;
+  addToKit: (id: string, itemIds: string[]) => Promise<boolean>;
+  removeFromKit: (id: string, itemId: string) => Promise<boolean>;
+  updateKitEntry: (id: string, itemId: string, patch: KitEntryPatch) => Promise<boolean>;
+  resetKit: (id: string) => Promise<boolean>;
+
+  clearSamples: () => Promise<boolean>;
+  restoreSamples: () => Promise<boolean>;
+}
+
+const Context = createContext<CatalogueValue | null>(null);
+
+const byFrequency = (values: string[]) => {
+  const counts = new Map<string, number>();
+  for (const value of values) if (value) counts.set(value, (counts.get(value) ?? 0) + 1);
+  return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([value]) => value);
+};
+
+export function CatalogueProvider({ children }: { children: ReactNode }) {
+  const { toast } = useUI();
+  const [status, setStatus] = useState<CatalogueValue['status']>('loading');
+  const [error, setError] = useState('');
+  const [items, setItems] = useState<Item[]>([]);
+  const [rawSections, setSections] = useState<Section[]>([]);
+  const [kits, setKits] = useState<Kit[]>([]);
+  const [entriesByKit, setEntries] = useState<Record<string, KitEntry[]>>({});
+  const edits = useRef(0);
+  const latestItems = useRef(items);
+  useEffect(() => {
+    latestItems.current = items;
+  }, [items]);
+
+  const refresh = useCallback(async () => {
+    const before = edits.current;
+    try {
+      const [nextItems, nextSections, nextKits] = await Promise.all([api.items.list(), api.sections.list(), api.kits.list()]);
+      setStatus('ready');
+      // Something was edited while this was loading: keep what's on screen.
+      if (edits.current !== before) return;
+      setItems(nextItems);
+      setSections(nextSections);
+      setKits(nextKits);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      setError(message);
+      setStatus((s) => (s === 'ready' ? s : 'error'));
+    }
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+    // Photograph on the phone, organise on the laptop: pick up changes when returning to the tab.
+    const onVisible = () => {
+      if (document.visibilityState === 'visible' && !hasPendingEdits()) void refresh();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [refresh]);
+
+  const itemsById = useMemo(() => new Map(items.map((item) => [item.id, item])), [items]);
+
+  // Counts and previews come from the items on screen, so they move with every edit.
+  const sections = useMemo(() => {
+    const members = new Map<string, Item[]>();
+    for (const item of items) {
+      if (item.status === 'archived') continue;
+      for (const ref of item.sections) {
+        const list = members.get(ref.id);
+        if (list) list.push(item);
+        else members.set(ref.id, [item]);
+      }
+    }
+    return rawSections.map((section) => {
+      const list = members.get(section.id) ?? [];
+      return {
+        ...section,
+        itemCount: list.length,
+        previewPhotos: [...list]
+          .sort((a, b) => Number(b.favorite) - Number(a.favorite))
+          .flatMap((item) => item.primaryPhoto?.thumbUrl ?? [])
+          .slice(0, 4),
+      };
+    });
+  }, [items, rawSections]);
+
+  const suggestions = useMemo(
+    () => ({
+      tags: byFrequency(items.flatMap((i) => i.tags)),
+      brands: byFrequency(items.map((i) => i.brand)),
+      colors: byFrequency(items.map((i) => i.color)),
+    }),
+    [items],
+  );
+
+  const mutations = useMemo(() => {
+    const report = (err: unknown) => toast(err instanceof Error ? err.message : 'That didn’t save. Try again.', { tone: 'error' });
+
+    /** Runs a save; on failure reports it and puts the server's version back on screen. */
+    async function save<T>(key: string, task: () => Promise<T>, onLatest?: (value: T) => void): Promise<T | null> {
+      edits.current += 1;
+      try {
+        const { value, latest } = await enqueue(key, task);
+        if (latest) onLatest?.(value);
+        return value;
+      } catch (err) {
+        report(err);
+        void refresh();
+        return null;
+      }
+    }
+
+    /** New things don't wait on each other. */
+    const newKey = () => `new:${edits.current}`;
+
+    const putItem = (item: Item) =>
+      setItems((list) => (list.some((i) => i.id === item.id) ? list.map((i) => (i.id === item.id ? item : i)) : [item, ...list]));
+
+    /** Takes a fully populated kit and brings the list, its entries and each item's back-references in line. */
+    const putKit = (kit: Kit) => {
+      const { items: entries, ...summary } = kit;
+      setKits((list) => (list.some((k) => k.id === kit.id) ? list.map((k) => (k.id === kit.id ? summary : k)) : [summary, ...list]));
+      if (!entries) return;
+      setEntries((all) => ({ ...all, [kit.id]: entries }));
+      const members = new Set(entries.map((e) => e.item.id));
+      const ref = { id: kit.id, name: kit.name, type: kit.type, occasion: kit.occasion };
+      setItems((list) =>
+        list.map((item) => {
+          const had = item.kits.some((k) => k.id === kit.id);
+          if (!had && !members.has(item.id)) return item;
+          const others = item.kits.filter((k) => k.id !== kit.id);
+          return { ...item, kits: members.has(item.id) ? [ref, ...others] : others };
+        }),
+      );
+    };
+
+    /** Shows a checklist change straight away, weights included. */
+    const editEntries = (kitId: string, edit: (entries: KitEntry[]) => KitEntry[]) =>
+      setEntries((all) => (all[kitId] ? { ...all, [kitId]: edit(all[kitId]) } : all));
+
+    const kitSaved = async (kitId: string, task: () => Promise<Kit>) => {
+      const ok = (await save(`kit:${kitId}`, task, putKit)) !== null;
+      if (!ok) void loadKit(kitId);
+      return ok;
+    };
+
+    async function loadKit(id: string) {
+      try {
+        const { value, latest } = await enqueue(`kit:${id}`, () => api.kits.get(id));
+        if (latest) putKit(value);
+      } catch (err) {
+        report(err);
+      }
+    }
+
+    return {
+      createItem: (fields: ItemFields, photos: File[]) => save(newKey(), () => api.items.create(fields, photos), putItem),
+
+      async updateItem(id: string, patch: ItemPatch) {
+        setItems((list) =>
+          list.map((item) => {
+            if (item.id !== id) return item;
+            const { sectionIds, photoIds: _photoIds, primaryPhotoId, ...plain } = patch;
+            const next: Item = { ...item, ...plain };
+            if (sectionIds) next.sections = rawSections.filter((s) => sectionIds.includes(s.id));
+            if (primaryPhotoId) {
+              next.primaryPhotoId = primaryPhotoId;
+              next.primaryPhoto = item.photos.find((p) => p.id === primaryPhotoId) ?? item.primaryPhoto;
+            }
+            return next;
+          }),
+        );
+        return (await save(`item:${id}`, () => api.items.update(id, patch), putItem)) !== null;
+      },
+
+      async removeItem(id: string) {
+        setItems((list) => list.filter((i) => i.id !== id));
+        const ok = (await save(`item:${id}`, () => api.items.remove(id).then(() => true))) !== null;
+        void refresh();
+        return ok;
+      },
+
+      addPhotos: async (id: string, photos: File[]) =>
+        (await save(`item:${id}`, () => api.items.addPhotos(id, photos), putItem)) !== null,
+
+      removePhoto: async (itemId: string, photoId: string) =>
+        (await save(`item:${itemId}`, () => api.photos.remove(photoId).then(() => api.items.get(itemId)), putItem)) !== null,
+
+      async bulk(ids: string[], action: BulkAction) {
+        const done = await save('bulk', () => api.items.bulk(ids, action));
+        await refresh();
+        return done !== null;
+      },
+
+      createSection: (fields: SectionFields) =>
+        save(newKey(), () => api.sections.create(fields), (section) => setSections((list) => [...list, section])),
+
+      async updateSection(id: string, patch: Partial<SectionFields>) {
+        const ok = (await save('sections', () => api.sections.update(id, patch))) !== null;
+        await refresh();
+        return ok;
+      },
+
+      async moveSection(id: string, by: -1 | 1) {
+        const order = [...rawSections];
+        const from = order.findIndex((s) => s.id === id);
+        const [moved] = order.splice(from, 1);
+        if (!moved) return;
+        order.splice(from + by, 0, moved);
+        setSections(order);
+        await save('sections', () => api.sections.reorder(order.map((s) => s.id)), setSections);
+      },
+
+      async removeSection(id: string) {
+        const ok = (await save('sections', () => api.sections.remove(id).then(() => true))) !== null;
+        await refresh();
+        return ok;
+      },
+
+      loadKit,
+
+      createKit: (fields: KitFields, itemIds: string[]) =>
+        save(newKey(), () => api.kits.create({ ...fields, itemIds }), putKit),
+
+      updateKit(id: string, patch: Partial<KitFields>) {
+        const { sectionId: _sectionId, ...plain } = patch;
+        setKits((list) => list.map((k) => (k.id === id ? { ...k, ...plain } : k)));
+        return kitSaved(id, () => api.kits.update(id, patch));
+      },
+
+      async removeKit(id: string) {
+        const ok = (await save(`kit:${id}`, () => api.kits.remove(id).then(() => true))) !== null;
+        await refresh();
+        return ok;
+      },
+
+      /** Pass only items that aren't in the kit yet: re-adding one resets its checklist entry. */
+      addToKit(id: string, itemIds: string[]) {
+        const added = latestItems.current.filter((item) => itemIds.includes(item.id));
+        editEntries(id, (entries) => [
+          ...entries,
+          ...added.map((item) => ({ item, quantity: 1, worn: false, packed: false, note: '', sortOrder: entries.length })),
+        ]);
+        return kitSaved(id, () => api.kits.addItems(id, itemIds));
+      },
+
+      removeFromKit(id: string, itemId: string) {
+        editEntries(id, (entries) => entries.filter((e) => e.item.id !== itemId));
+        return kitSaved(id, () => api.kits.removeItem(id, itemId));
+      },
+
+      updateKitEntry(id: string, itemId: string, patch: KitEntryPatch) {
+        editEntries(id, (entries) => entries.map((e) => (e.item.id === itemId ? { ...e, ...patch } : e)));
+        return kitSaved(id, () => api.kits.updateEntry(id, itemId, patch));
+      },
+
+      resetKit(id: string) {
+        editEntries(id, (entries) => entries.map((e) => ({ ...e, packed: false })));
+        return kitSaved(id, () => api.kits.resetChecklist(id));
+      },
+
+      async clearSamples() {
+        const ok = (await save('demo', api.demo.clear)) !== null;
+        await refresh();
+        return ok;
+      },
+
+      async restoreSamples() {
+        const ok = (await save('demo', api.demo.seed)) !== null;
+        await refresh();
+        return ok;
+      },
+    };
+  }, [rawSections, refresh, toast]);
+
+  const value = useMemo<CatalogueValue>(() => {
+    const live = (entries: KitEntry[]) =>
+      entries.flatMap((entry) => {
+        const item = itemsById.get(entry.item.id);
+        return item ? { ...entry, item } : [];
+      });
+    return {
+      status, error, items, itemsById, sections, refresh,
+      ...suggestions,
+      ...mutations,
+      kits: kits.map((kit) => {
+        const entries = entriesByKit[kit.id];
+        if (!entries) return kit;
+        const current = live(entries);
+        return {
+          ...kit,
+          itemCount: current.length,
+          weight: weighKit(current),
+          previewPhotos: current.flatMap((e) => e.item.primaryPhoto?.thumbUrl ?? []).slice(0, 4),
+        };
+      }),
+      kitEntries: (id) => (entriesByKit[id] ? live(entriesByKit[id]) : undefined),
+    };
+  }, [status, error, items, itemsById, sections, kits, entriesByKit, suggestions, mutations, refresh]);
+
+  return <Context value={value}>{children}</Context>;
+}
+
+export function useCatalogue() {
+  const value = useContext(Context);
+  if (!value) throw new Error('useCatalogue needs CatalogueProvider');
+  return value;
+}

@@ -1,0 +1,215 @@
+import { ChevronLeft, ChevronRight, Heart, ImagePlus, LoaderCircle, Star, Trash2 } from 'lucide-react';
+import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
+import { useCatalogue } from '../../hooks/useCatalogue';
+import { useUI } from '../../hooks/useUI';
+import type { Item, Photo as PhotoType } from '../../types';
+import { ACCEPTED_PHOTOS, usablePhotos } from '../../utils/photos';
+import { cx } from '../../utils/format';
+import { sectionIcon } from '../../utils/sections';
+import { IconButton } from '../ui/Button';
+import { Photo } from '../ui/Photo';
+
+export interface StageHandle {
+  /** Moves by one photo. False when there isn't another in that direction. */
+  step: (by: -1 | 1) => boolean;
+}
+
+interface PhotoStageProps {
+  item: Item;
+  ref: Ref<StageHandle>;
+  onStep: (by: -1 | 1) => void;
+  canStep: { back: boolean; forward: boolean };
+}
+
+/** Swipe on touch, arrows on a laptop, double-tap to favorite. */
+export function PhotoStage({ item, ref, onStep, canStep }: PhotoStageProps) {
+  const { addPhotos, removePhoto, updateItem } = useCatalogue();
+  const { confirm, toast } = useUI();
+  const strip = useRef<HTMLDivElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  const [index, setIndex] = useState(() => Math.max(0, item.photos.findIndex((p) => p.id === item.primaryPhotoId)));
+  const [uploading, setUploading] = useState(false);
+  const [burst, setBurst] = useState(0);
+
+  const { photos } = item;
+  const at = Math.min(index, Math.max(0, photos.length - 1));
+  const photo = photos[at];
+
+  const show = useCallback((to: number, behavior: ScrollBehavior = 'smooth') => {
+    const el = strip.current;
+    if (el) el.scrollTo({ left: to * el.clientWidth, behavior });
+    setIndex(to);
+  }, []);
+
+  // Open on the cover, wherever it sits in the strip.
+  useEffect(() => {
+    show(at, 'instant');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useImperativeHandle(ref, () => ({
+    step: (by) => {
+      if (!photos[at + by]) return false;
+      show(at + by);
+      return true;
+    },
+  }));
+
+  const upload = async (files: File[]) => {
+    const usable = usablePhotos(files, toast);
+    if (!usable.length) return;
+    setUploading(true);
+    const first = photos.length;
+    const ok = await addPhotos(item.id, usable.slice(0, 12));
+    setUploading(false);
+    if (!ok) return;
+    toast(usable.length === 1 ? 'Photo added' : `${usable.length} photos added`);
+    requestAnimationFrame(() => show(first));
+  };
+
+  const remove = async (target: PhotoType) => {
+    const ok = await confirm({ title: 'Delete this photo?', body: 'This can’t be undone.', confirmLabel: 'Delete photo' });
+    if (ok && (await removePhoto(item.id, target.id))) {
+      toast('Photo deleted');
+      show(Math.max(0, at - 1), 'instant');
+    }
+  };
+
+  const Placeholder = sectionIcon(item.sections[0]?.icon ?? 'package');
+  const isCover = photo?.id === item.primaryPhotoId;
+
+  return (
+    <div className="group/stage relative h-full overflow-hidden bg-stage">
+      {photos.length ? (
+        <div
+          ref={strip}
+          className="no-scrollbar flex h-full snap-x snap-mandatory overflow-x-auto overscroll-x-contain"
+          onScroll={(e) => {
+            const { scrollLeft, clientWidth } = e.currentTarget;
+            const nearest = scrollLeft / clientWidth;
+            // Only settle on a photo once it's mostly in view.
+            if (Math.abs(nearest - Math.round(nearest)) < 0.2) setIndex(Math.round(nearest));
+          }}
+          onDoubleClick={() => {
+            setBurst((n) => n + 1);
+            if (!item.favorite) void updateItem(item.id, { favorite: true });
+          }}
+        >
+          {photos.map((p, i) => (
+            <div
+              key={p.id}
+              className="h-full w-full shrink-0 snap-center snap-always bg-contain bg-center bg-no-repeat"
+              // The thumbnail is already cached, so it stands in while the full photo loads.
+              style={{ backgroundImage: `url(${p.thumbUrl})` }}
+            >
+              <Photo src={p.url} alt={i === 0 ? item.title : `${item.title}, photo ${i + 1}`} eager={i === at} className="!object-contain" />
+            </div>
+          ))}
+        </div>
+      ) : (
+        <button type="button" onClick={() => picker.current?.click()} className="grid size-full place-items-center text-ink-3 transition hover:text-ink">
+          <span className="flex flex-col items-center gap-4">
+            <Placeholder className="size-14" strokeWidth={1} />
+            <span className="flex items-center gap-2 font-medium">
+              <ImagePlus className="size-4" /> Add a photo
+            </span>
+          </span>
+        </button>
+      )}
+
+      {burst > 0 && (
+        <span key={burst} className="pointer-events-none absolute inset-0 grid animate-[heart-burst_0.8s_ease-out_forwards] place-items-center">
+          <Heart className="size-24 fill-white text-white drop-shadow-[0_4px_16px_#0005]" />
+        </span>
+      )}
+
+      {(photos.length > 1 || canStep.back || canStep.forward) && (
+        <div className="hidden lg:block">
+          <IconButton
+            glass
+            icon={ChevronLeft}
+            label={at > 0 ? 'Previous photo' : 'Previous item'}
+            disabled={at === 0 && !canStep.back}
+            onClick={() => onStep(-1)}
+            className="absolute top-1/2 left-4 -translate-y-1/2 opacity-0 group-hover/stage:opacity-100 focus-visible:opacity-100"
+          />
+          <IconButton
+            glass
+            icon={ChevronRight}
+            label={at < photos.length - 1 ? 'Next photo' : 'Next item'}
+            disabled={at >= photos.length - 1 && !canStep.forward}
+            onClick={() => onStep(1)}
+            className="absolute top-1/2 right-4 -translate-y-1/2 opacity-0 group-hover/stage:opacity-100 focus-visible:opacity-100"
+          />
+        </div>
+      )}
+
+      {photo && (
+        <div className="absolute inset-x-3 bottom-3 flex items-end justify-between gap-3 lg:inset-x-4 lg:bottom-4">
+          <div className={cx(
+              'no-scrollbar flex min-w-0 overflow-x-auto bg-white/80 shadow-sm backdrop-blur-md dark:bg-black/55',
+              photos.length > 1 ? 'gap-1.5 rounded-xl p-1.5' : 'rounded-full',
+            )}>
+            {photos.length > 1 &&
+              photos.map((p, i) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  aria-label={`Photo ${i + 1}${p.id === item.primaryPhotoId ? ', cover' : ''}`}
+                  aria-current={i === at}
+                  onClick={() => show(i)}
+                  className={cx('h-12 w-9 shrink-0 overflow-hidden rounded-md transition', i === at ? 'ring-2 ring-accent' : 'opacity-65 hover:opacity-100')}
+                >
+                  <Photo src={p.thumbUrl} />
+                </button>
+              ))}
+            <button
+              type="button"
+              aria-label="Add photo"
+              title="Add photo"
+              disabled={uploading}
+              onClick={() => picker.current?.click()}
+              className={cx(
+                'flex shrink-0 items-center justify-center gap-2 text-[#13343b] transition hover:bg-white dark:text-white dark:hover:bg-white/15',
+                photos.length > 1 ? 'h-12 w-9 rounded-md' : 'h-10 rounded-full px-4 text-[0.8125rem] font-medium lg:h-9',
+              )}
+            >
+              {uploading ? <LoaderCircle className="size-4 animate-spin" /> : <ImagePlus className="size-4" strokeWidth={1.9} />}
+              {photos.length === 1 && 'Add photo'}
+            </button>
+          </div>
+
+          <div className="flex shrink-0 gap-1.5">
+            {photos.length > 1 && (
+              <button
+                type="button"
+                aria-pressed={isCover}
+                disabled={isCover}
+                onClick={() => {
+                  void updateItem(item.id, { primaryPhotoId: photo.id });
+                  toast('Cover updated');
+                }}
+                className="flex h-10 items-center gap-1.5 rounded-full bg-white/80 px-3.5 text-[0.8125rem] font-medium text-[#13343b] shadow-sm backdrop-blur-md transition enabled:hover:bg-white lg:h-9 dark:bg-black/55 dark:text-white dark:enabled:hover:bg-black/75"
+              >
+                <Star className={cx('size-3.5', isCover && 'fill-current')} /> {isCover ? 'Cover' : 'Set as cover'}
+              </button>
+            )}
+            <IconButton glass icon={Trash2} label="Delete photo" onClick={() => void remove(photo)} />
+          </div>
+        </div>
+      )}
+
+      <input
+        ref={picker}
+        type="file"
+        accept={ACCEPTED_PHOTOS}
+        multiple
+        hidden
+        onChange={(e) => {
+          void upload([...(e.target.files ?? [])]);
+          e.target.value = '';
+        }}
+      />
+    </div>
+  );
+}

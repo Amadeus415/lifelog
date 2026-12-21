@@ -1,0 +1,125 @@
+import type {
+  BulkAction,
+  Item,
+  ItemFields,
+  ItemPatch,
+  Kit,
+  KitEntryPatch,
+  KitFields,
+  Photo,
+  Section,
+  SectionFields,
+} from '../types';
+
+const BASE = '/api/v1';
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly code: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+const unreachable = () =>
+  new ApiError('Can’t reach the Lifelog server. Check that it’s running.', 'UNREACHABLE', 0);
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const isForm = body instanceof FormData;
+  let res: Response;
+  try {
+    res = await fetch(BASE + path, {
+      method,
+      headers: body && !isForm ? { 'Content-Type': 'application/json' } : undefined,
+      body: isForm ? body : body ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw unreachable();
+  }
+  if (res.status === 204) return undefined as T;
+
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    // The dev proxy answers with a bodyless 5xx when the API is down.
+    if (!data?.error) throw unreachable();
+    throw new ApiError(data.error.message, data.error.code, res.status);
+  }
+  return data as T;
+}
+
+export const api = {
+  items: {
+    /** Everything, archived included. Filtering happens in the browser so it's instant. */
+    list: () => request<{ items: Item[] }>('GET', '/items?status=all').then((r) => r.items),
+    get: (id: string) => request<{ item: Item }>('GET', `/items/${id}`).then((r) => r.item),
+    /** Uploads the photos and catalogues the item in one request. The first photo is the cover. */
+    create: (fields: ItemFields, photos: File[]) => {
+      const form = new FormData();
+      form.set('title', fields.title);
+      form.set('notes', fields.notes);
+      form.set('brand', fields.brand);
+      form.set('color', fields.color);
+      form.set('size', fields.size);
+      form.set('season', fields.season);
+      form.set('weightGrams', fields.weightGrams === null ? '' : String(fields.weightGrams));
+      form.set('tags', JSON.stringify(fields.tags));
+      form.set('sectionIds', JSON.stringify(fields.sectionIds));
+      for (const photo of photos) form.append('photos', photo);
+      return request<{ item: Item }>('POST', '/items', form).then((r) => r.item);
+    },
+    update: (id: string, patch: ItemPatch) =>
+      request<{ item: Item }>('PATCH', `/items/${id}`, patch).then((r) => r.item),
+    remove: (id: string) => request<void>('DELETE', `/items/${id}`),
+    addPhotos: (id: string, photos: File[]) => {
+      const form = new FormData();
+      for (const photo of photos) form.append('photos', photo);
+      return request<{ photos: Photo[]; item: Item }>('POST', `/items/${id}/photos`, form).then((r) => r.item);
+    },
+    bulk: (itemIds: string[], action: BulkAction) =>
+      request<{ affected: number }>('POST', '/items/bulk', { itemIds, ...action }),
+  },
+
+  photos: {
+    remove: (id: string) => request<void>('DELETE', `/photos/${id}`),
+  },
+
+  sections: {
+    list: () => request<{ sections: Section[] }>('GET', '/sections').then((r) => r.sections),
+    create: (fields: SectionFields) =>
+      request<{ section: Section }>('POST', '/sections', fields).then((r) => r.section),
+    update: (id: string, patch: Partial<SectionFields>) =>
+      request<{ section: Section }>('PATCH', `/sections/${id}`, patch).then((r) => r.section),
+    reorder: (sectionIds: string[]) =>
+      request<{ sections: Section[] }>('PUT', '/sections/reorder', { sectionIds }).then((r) => r.sections),
+    remove: (id: string) => request<void>('DELETE', `/sections/${id}`),
+  },
+
+  kits: {
+    list: () => request<{ kits: Kit[] }>('GET', '/kits').then((r) => r.kits),
+    get: (id: string) => request<{ kit: Kit }>('GET', `/kits/${id}`).then((r) => r.kit),
+    create: (fields: KitFields & { itemIds?: string[] }) =>
+      request<{ kit: Kit }>('POST', '/kits', fields).then((r) => r.kit),
+    update: (id: string, patch: Partial<KitFields>) =>
+      request<{ kit: Kit }>('PATCH', `/kits/${id}`, patch).then((r) => r.kit),
+    remove: (id: string) => request<void>('DELETE', `/kits/${id}`),
+    addItems: (id: string, itemIds: string[]) =>
+      request<{ kit: Kit }>('POST', `/kits/${id}/items`, { items: itemIds.map((itemId) => ({ itemId })) }).then(
+        (r) => r.kit,
+      ),
+    updateEntry: (id: string, itemId: string, patch: KitEntryPatch) =>
+      request<{ kit: Kit }>('PATCH', `/kits/${id}/items/${itemId}`, patch).then((r) => r.kit),
+    removeItem: (id: string, itemId: string) =>
+      request<{ kit: Kit }>('DELETE', `/kits/${id}/items/${itemId}`).then((r) => r.kit),
+    resetChecklist: (id: string) =>
+      request<{ kit: Kit }>('POST', `/kits/${id}/reset-checklist`).then((r) => r.kit),
+  },
+
+  demo: {
+    seed: () => request<{ itemsCreated: number; kitsCreated: number }>('POST', '/demo/seed'),
+    clear: () => request<{ itemsDeleted: number; kitsDeleted: number }>('DELETE', '/demo'),
+  },
+
+  exportUrl: `${BASE}/export`,
+};
