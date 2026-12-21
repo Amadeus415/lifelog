@@ -91,6 +91,8 @@ export const api = {
 
   photos: {
     remove: (id: string) => request<void>('DELETE', `/photos/${id}`),
+    restyle: (id: string, change: { look?: Photo['look']; turnBy?: 90 | 180 | 270 }) =>
+      request<{ photo: Photo }>('PATCH', `/photos/${id}`, change).then((r) => r.photo),
   },
 
   sections: {

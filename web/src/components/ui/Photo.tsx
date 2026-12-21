@@ -38,7 +38,7 @@ export function ItemThumb({ item, className, iconClass = 'size-5' }: { item: Ite
   return (
     <span className={cx('block shrink-0 overflow-hidden bg-stage', className)}>
       {item.primaryPhoto ? (
-        <Photo src={item.primaryPhoto.thumbUrl} alt="" key={item.primaryPhoto.id} />
+        <Photo src={item.primaryPhoto.thumbUrl} alt="" key={item.primaryPhoto.thumbUrl} />
       ) : (
         <span className="grid size-full place-items-center text-ink-3">
           <Icon className={iconClass} strokeWidth={1.3} />

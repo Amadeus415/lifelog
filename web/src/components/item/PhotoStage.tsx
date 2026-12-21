@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Heart, ImagePlus, LoaderCircle, Star, Trash2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Heart, ImagePlus, LoaderCircle, RotateCw, SlidersHorizontal, Star, Trash2, Undo2, WandSparkles } from 'lucide-react';
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type ComponentProps, type Ref } from 'react';
 import { useCatalogue } from '../../hooks/useCatalogue';
 import { useUI } from '../../hooks/useUI';
@@ -8,7 +8,7 @@ import { cx } from '../../utils/format';
 import { sectionIcon } from '../../utils/sections';
 import { GooglePhotosIcon } from '../google/GooglePhotosIcon';
 import { Button, IconButton } from '../ui/Button';
-import { Menu, MenuItem } from '../ui/Menu';
+import { Menu, MenuDivider, MenuItem } from '../ui/Menu';
 import { Photo } from '../ui/Photo';
 
 export interface StageHandle {
@@ -25,12 +25,13 @@ interface PhotoStageProps {
 
 /** Swipe on touch, arrows on a laptop, double-tap to favorite. */
 export function PhotoStage({ item, ref, onStep, canStep }: PhotoStageProps) {
-  const { addPhotos, removePhoto, updateItem } = useCatalogue();
+  const { addPhotos, removePhoto, restylePhoto, updateItem } = useCatalogue();
   const { confirm, toast, openDialog } = useUI();
   const strip = useRef<HTMLDivElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const [index, setIndex] = useState(() => Math.max(0, item.photos.findIndex((p) => p.id === item.primaryPhotoId)));
   const [uploading, setUploading] = useState(false);
+  const [restyling, setRestyling] = useState(false);
   const [burst, setBurst] = useState(0);
 
   const { photos } = item;
@@ -92,6 +93,12 @@ export function PhotoStage({ item, ref, onStep, canStep }: PhotoStageProps) {
     </button>
   );
 
+  const restyle = async (target: PhotoType, change: { look?: PhotoType['look']; turnBy?: 90 }) => {
+    setRestyling(true);
+    await restylePhoto(item.id, target.id, change);
+    setRestyling(false);
+  };
+
   const remove = async (target: PhotoType) => {
     const ok = await confirm({ title: 'Delete this photo?', body: 'This can’t be undone.', confirmLabel: 'Delete photo' });
     if (ok && (await removePhoto(item.id, target.id))) {
@@ -123,11 +130,11 @@ export function PhotoStage({ item, ref, onStep, canStep }: PhotoStageProps) {
           {photos.map((p, i) => (
             <div
               key={p.id}
-              className="h-full w-full shrink-0 snap-center snap-always bg-contain bg-center bg-no-repeat"
+              className={cx('h-full w-full shrink-0 snap-center snap-always bg-contain bg-center bg-no-repeat', i === at && restyling && 'sweep')}
               // The thumbnail is already cached, so it stands in while the full photo loads.
               style={{ backgroundImage: `url(${p.thumbUrl})` }}
             >
-              <Photo src={p.url} alt={i === 0 ? item.title : `${item.title}, photo ${i + 1}`} eager={i === at} className="!object-contain" />
+              <Photo key={p.url} src={p.url} alt={i === 0 ? item.title : `${item.title}, photo ${i + 1}`} eager={i === at} className="!object-contain" />
             </div>
           ))}
         </div>
@@ -190,7 +197,7 @@ export function PhotoStage({ item, ref, onStep, canStep }: PhotoStageProps) {
                   onClick={() => show(i)}
                   className={cx('h-12 w-9 shrink-0 overflow-hidden rounded-md transition', i === at ? 'ring-2 ring-accent' : 'opacity-65 hover:opacity-100')}
                 >
-                  <Photo src={p.thumbUrl} />
+                  <Photo key={p.thumbUrl} src={p.thumbUrl} />
                 </button>
               ))}
             <Menu align="start" trigger={addButton}>
@@ -204,21 +211,46 @@ export function PhotoStage({ item, ref, onStep, canStep }: PhotoStageProps) {
           </div>
 
           <div className="flex shrink-0 gap-1.5">
-            {photos.length > 1 && (
+            {photo.look === 'original' && (
               <button
                 type="button"
-                aria-pressed={isCover}
-                disabled={isCover}
-                onClick={() => {
-                  void updateItem(item.id, { primaryPhotoId: photo.id });
-                  toast('Cover updated');
-                }}
-                className="flex h-10 items-center gap-1.5 rounded-full bg-white/80 px-3.5 text-[0.8125rem] font-medium text-[#13343b] shadow-sm backdrop-blur-md transition enabled:hover:bg-white lg:h-9 dark:bg-black/55 dark:text-white dark:enabled:hover:bg-black/75"
+                disabled={restyling}
+                onClick={() => void restyle(photo, { look: 'clean' })}
+                className="flex h-10 items-center gap-1.5 rounded-full bg-white/80 px-3.5 text-[0.8125rem] font-medium text-[#13343b] shadow-sm backdrop-blur-md transition hover:bg-white lg:h-9 dark:bg-black/55 dark:text-white dark:hover:bg-black/75"
               >
-                <Star className={cx('size-3.5', isCover && 'fill-current')} /> {isCover ? 'Cover' : 'Set as cover'}
+                <WandSparkles className="size-3.5" /> Clean up
               </button>
             )}
-            <IconButton glass icon={Trash2} label="Delete photo" onClick={() => void remove(photo)} />
+            <Menu trigger={(props) => <IconButton glass icon={SlidersHorizontal} label="Photo options" disabled={restyling} {...props} />}>
+              {photo.look === 'clean' ? (
+                <MenuItem icon={Undo2} onSelect={() => void restyle(photo, { look: 'original' })}>
+                  Show original
+                </MenuItem>
+              ) : (
+                <MenuItem icon={WandSparkles} onSelect={() => void restyle(photo, { look: 'clean' })}>
+                  Clean up photo
+                </MenuItem>
+              )}
+              <MenuItem icon={RotateCw} onSelect={() => void restyle(photo, { turnBy: 90 })}>
+                Turn
+              </MenuItem>
+              {photos.length > 1 && (
+                <MenuItem
+                  icon={Star}
+                  disabled={isCover}
+                  onSelect={() => {
+                    void updateItem(item.id, { primaryPhotoId: photo.id });
+                    toast('Cover updated');
+                  }}
+                >
+                  {isCover ? 'This is the cover' : 'Set as cover'}
+                </MenuItem>
+              )}
+              <MenuDivider />
+              <MenuItem icon={Trash2} danger onSelect={() => void remove(photo)}>
+                Delete photo
+              </MenuItem>
+            </Menu>
           </div>
         </div>
       )}

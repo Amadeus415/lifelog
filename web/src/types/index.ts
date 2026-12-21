@@ -16,6 +16,8 @@ export interface Photo {
   itemId: string | null;
   url: string;
   thumbUrl: string;
+  /** Which version is showing: cleaned up, or as it was taken. */
+  look: 'clean' | 'original';
   originalName: string;
   mimeType: string;
   width: number;

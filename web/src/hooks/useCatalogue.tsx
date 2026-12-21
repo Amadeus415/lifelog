@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { api } from '../api/client';
 import { enqueue, hasPendingEdits } from '../api/queue';
 import type {
-  BulkAction, Item, ItemFields, ItemPatch, Kit, KitEntry, KitEntryPatch, KitFields, Section, SectionFields,
+  BulkAction, Item, ItemFields, ItemPatch, Kit, KitEntry, KitEntryPatch, KitFields, Photo, Section, SectionFields,
 } from '../types';
 import { weighKit } from '../utils/kits';
 import { useUI } from './useUI';
@@ -29,6 +29,7 @@ interface CatalogueValue {
   removeItem: (id: string) => Promise<boolean>;
   addPhotos: (id: string, photos: File[]) => Promise<boolean>;
   removePhoto: (itemId: string, photoId: string) => Promise<boolean>;
+  restylePhoto: (itemId: string, photoId: string, change: { look?: Photo['look']; turnBy?: 90 }) => Promise<boolean>;
   bulk: (ids: string[], action: BulkAction) => Promise<boolean>;
 
   createSection: (fields: SectionFields) => Promise<Section | null>;
@@ -226,6 +227,9 @@ export function CatalogueProvider({ children }: { children: ReactNode }) {
 
       removePhoto: async (itemId: string, photoId: string) =>
         (await save(`item:${itemId}`, () => api.photos.remove(photoId).then(() => api.items.get(itemId)), putItem)) !== null,
+
+      restylePhoto: async (itemId: string, photoId: string, change: { look?: Photo['look']; turnBy?: 90 }) =>
+        (await save(`item:${itemId}`, () => api.photos.restyle(photoId, change).then(() => api.items.get(itemId)), putItem)) !== null,
 
       async bulk(ids: string[], action: BulkAction) {
         const done = await save('bulk', () => api.items.bulk(ids, action));
