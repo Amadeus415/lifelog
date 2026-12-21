@@ -53,6 +53,7 @@ function Body() {
       <DialogBody className="pb-safe !px-0 !pt-2">
         <div className="border-b px-2 pb-2 lg:hidden">
           <Link icon={Heart} label="Favorites" onClick={go('/favorites')} />
+          <Link icon={Shapes} label="Sections" onClick={go('/sections')} />
           <Link
             icon={Search}
             label="Search everything"
@@ -131,7 +132,7 @@ function AiSettings() {
     ? 'Checking…'
     : ai.enabled
       ? ai.ready
-        ? `Names and tags new items. Photos and item details go to Claude${ai.account ? ` through ${ai.account}` : ''}.`
+        ? `Names and tags new items, and answers questions. Photos and item details go to Claude${ai.account ? ` through ${ai.account}` : ''}.`
         : ai.reason
       : 'Off. Photos are still cleaned up on this computer, and nothing is sent to Claude.';
   return (

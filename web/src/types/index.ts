@@ -76,6 +76,14 @@ export interface Item {
   updatedAt: string;
 }
 
+/** Something to get. */
+export interface Want {
+  id: string;
+  name: string;
+  why: string;
+  createdAt: string;
+}
+
 export interface KitEntry {
   item: Item;
   quantity: number;
@@ -157,13 +165,25 @@ export type BulkAction =
   | { action: 'add_to_kit'; kitId: string }
   | { action: 'delete' };
 
-/* AI. Mirrors server/src/services/claude.ts. */
+/* AI. Mirrors server/src/services/claude.ts and advisor.ts. */
 
 export interface AiStatus {
   ready: boolean;
   enabled: boolean;
   account: string | null;
   reason: string;
+}
+
+export type AnswerBlock =
+  | { type: 'text'; text: string }
+  | { type: 'items'; title: string; items: string[] }
+  | { type: 'outfit'; kind: KitType; name: string; items: string[]; why: string }
+  | { type: 'gap'; name: string; why: string; priority: 'essential' | 'useful' | 'nice' }
+  | { type: 'next'; questions: string[] };
+
+export interface ChatMessage {
+  role: 'user' | 'assistant';
+  text: string;
 }
 
 /* Google Photos. Mirrors server/src/services/googlePhotos.ts. */

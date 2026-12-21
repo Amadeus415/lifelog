@@ -1,5 +1,6 @@
-import { Grid3x3, Heart, LayoutGrid, ListChecks, Plus, SearchX, Shirt, X } from 'lucide-react';
+import { Grid3x3, Heart, LayoutGrid, Lightbulb, ListChecks, Plus, SearchX, Shirt, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { ask } from '../../hooks/useAi';
 import { useCatalogue } from '../../hooks/useCatalogue';
 import { CLEAR_FILTERS, useFilteredItems } from '../../hooks/useFilteredItems';
 import { usePreferences } from '../../hooks/usePreferences';
@@ -158,7 +159,7 @@ export function CatalogueView() {
 
 /** Reads the current filters back as a sentence: "Hiking and Hunting", 2 items, 320 g. */
 function Heading({ favorites, onClear }: { favorites: boolean; onClear?: () => void }) {
-  const { status, sections } = useCatalogue();
+  const { status, sections, itemsById } = useCatalogue();
   const { filters, items } = useFilteredItems();
   const { weight } = usePreferences();
   const { query } = useUI();
@@ -199,6 +200,18 @@ function Heading({ favorites, onClear }: { favorites: boolean; onClear?: () => v
             className="inline-flex h-6 items-center gap-1 rounded-full bg-wash pr-1.5 pl-2.5 text-xs font-medium text-accent-strong"
           >
             {filters.tag} <X className="size-3" />
+          </button>
+        )}
+        {chosen.length === 1 && !query && (
+          <button
+            type="button"
+            className="inline-flex items-center gap-1.5 font-medium text-accent hover:underline"
+            onClick={() => {
+              void ask(`What am I missing for ${chosen[0]!.name}?`, itemsById);
+              navigate('/ask');
+            }}
+          >
+            <Lightbulb className="size-3.5" strokeWidth={2} /> What am I missing?
           </button>
         )}
         {onClear && (

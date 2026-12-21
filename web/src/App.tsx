@@ -1,5 +1,6 @@
 import { ServerCrash } from 'lucide-react';
 import { useEffect, useLayoutEffect } from 'react';
+import { AskView } from './components/ask/AskView';
 import { AssignSectionsDialog, BulkBar } from './components/catalogue/BulkBar';
 import { CatalogueView } from './components/catalogue/CatalogueView';
 import { FilterSheet } from './components/catalogue/FilterSheet';
@@ -34,7 +35,7 @@ export function App() {
   const { dialogs, closeDialog, openDialog, selection, setSelection, setQuery } = useUI();
   const itemId = params.get('item');
   const kitId = path.match(/^\/outfits\/([^/]+)/)?.[1];
-  const inCatalogue = !kitId && !['/outfits', '/sections'].includes(path);
+  const inCatalogue = !kitId && !['/outfits', '/sections', '/ask'].includes(path);
 
   // A new page starts clean, at the top; going back returns to where you were.
   const page = `${path}?${params.get('section') ?? ''}`;
@@ -90,6 +91,8 @@ export function App() {
           <KitDetail key={kitId} id={kitId} />
         ) : path === '/outfits' ? (
           <KitsView />
+        ) : path === '/ask' ? (
+          <AskView />
         ) : path === '/sections' ? (
           <SectionsView />
         ) : (

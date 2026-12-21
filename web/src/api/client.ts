@@ -1,6 +1,8 @@
 import type {
   AiStatus,
+  AnswerBlock,
   BulkAction,
+  ChatMessage,
   GooglePhotosCredentials,
   GooglePhotosImport,
   GooglePhotosStatus,
@@ -16,6 +18,7 @@ import type {
   Section,
   SectionFields,
   ShareLinkResult,
+  Want,
 } from '../types';
 
 const BASE = '/api/v1';
@@ -141,9 +144,43 @@ export const api = {
       request<GooglePhotosStatus>('DELETE', `${GOOGLE_PHOTOS}/albums/${encodeURIComponent(albumId)}`),
   },
 
+  wants: {
+    list: () => request<{ wants: Want[] }>('GET', '/wants').then((r) => r.wants),
+    create: (want: { name: string; why?: string }) => request<{ want: Want }>('POST', '/wants', want).then((r) => r.want),
+    remove: (id: string) => request<void>('DELETE', `/wants/${id}`),
+  },
+
   ai: {
     status: () => request<AiStatus>('GET', '/ai'),
     setEnabled: (enabled: boolean) => request<AiStatus>('PUT', '/ai', { enabled }),
+    /** Calls back with each part of the answer as it arrives. */
+    async ask(messages: ChatMessage[], onBlock: (block: AnswerBlock) => void, signal: AbortSignal) {
+      const res = await fetch(`${BASE}/ask`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ messages }),
+        signal,
+      }).catch((err: unknown) => {
+        throw signal.aborted ? err : unreachable();
+      });
+      if (!res.ok || !res.body) throw unreachable();
+      const read = (line: string) => {
+        if (!line) return;
+        const block = JSON.parse(line) as AnswerBlock | { type: 'error'; message: string };
+        if (block.type === 'error') throw new ApiError(block.message, 'AI_UNAVAILABLE', 503);
+        onBlock(block);
+      };
+      const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+      let pending = '';
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const lines = (pending + value).split('\n');
+        pending = lines.pop()!;
+        lines.forEach(read);
+      }
+      read(pending);
+    },
   },
 
   demo: {

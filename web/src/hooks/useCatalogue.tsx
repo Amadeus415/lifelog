@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { api } from '../api/client';
 import { enqueue, hasPendingEdits } from '../api/queue';
 import type {
-  BulkAction, Item, ItemFields, ItemPatch, Kit, KitEntry, KitEntryPatch, KitFields, Photo, Section, SectionFields,
+  BulkAction, Item, ItemFields, ItemPatch, Kit, KitEntry, KitEntryPatch, KitFields, Photo, Section, SectionFields, Want,
 } from '../types';
 import { weighKit } from '../utils/kits';
 import { useUI } from './useUI';
@@ -23,6 +23,8 @@ interface CatalogueValue {
   brands: string[];
   colors: string[];
   refresh: () => Promise<void>;
+
+  wants: Want[];
 
   createItem: (fields: ItemFields) => Promise<Item | null>;
   /** Adds one item from photos of it. Details arrive in the background. */
@@ -50,6 +52,9 @@ interface CatalogueValue {
   updateKitEntry: (id: string, itemId: string, patch: KitEntryPatch) => Promise<boolean>;
   resetKit: (id: string) => Promise<boolean>;
 
+  addWant: (want: { name: string; why?: string }) => Promise<boolean>;
+  removeWant: (id: string) => Promise<boolean>;
+
   clearSamples: () => Promise<boolean>;
   restoreSamples: () => Promise<boolean>;
 }
@@ -71,6 +76,7 @@ export function CatalogueProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<Item[]>([]);
   const [rawSections, setSections] = useState<Section[]>([]);
   const [kits, setKits] = useState<Kit[]>([]);
+  const [wants, setWants] = useState<Want[]>([]);
   const [entriesByKit, setEntries] = useState<Record<string, KitEntry[]>>({});
   const edits = useRef(0);
   const latestItems = useRef(items);
@@ -81,13 +87,16 @@ export function CatalogueProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(async () => {
     const before = edits.current;
     try {
-      const [nextItems, nextSections, nextKits] = await Promise.all([api.items.list(), api.sections.list(), api.kits.list()]);
+      const [nextItems, nextSections, nextKits, nextWants] = await Promise.all([
+        api.items.list(), api.sections.list(), api.kits.list(), api.wants.list(),
+      ]);
       setStatus('ready');
       // Something was edited while this was loading: keep what's on screen.
       if (edits.current !== before) return;
       setItems(nextItems);
       setSections(nextSections);
       setKits(nextKits);
+      setWants(nextWants);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       setError(message);
@@ -320,6 +329,16 @@ export function CatalogueProvider({ children }: { children: ReactNode }) {
         return kitSaved(id, () => api.kits.resetChecklist(id));
       },
 
+      addWant: async (want: { name: string; why?: string }) =>
+        (await save(newKey(), () => api.wants.create(want), (added) =>
+          setWants((list) => (list.some((w) => w.id === added.id) ? list : [...list, added])),
+        )) !== null,
+
+      async removeWant(id: string) {
+        setWants((list) => list.filter((w) => w.id !== id));
+        return (await save(newKey(), () => api.wants.remove(id).then(() => true))) !== null;
+      },
+
       async clearSamples() {
         const ok = (await save('demo', api.demo.clear)) !== null;
         await refresh();
@@ -341,7 +360,7 @@ export function CatalogueProvider({ children }: { children: ReactNode }) {
         return item ? { ...entry, item } : [];
       });
     return {
-      status, error, items, itemsById, sections, refresh,
+      status, error, items, itemsById, sections, wants, refresh,
       ...suggestions,
       ...mutations,
       kits: kits.map((kit) => {
@@ -357,7 +376,7 @@ export function CatalogueProvider({ children }: { children: ReactNode }) {
       }),
       kitEntries: (id) => (entriesByKit[id] ? live(entriesByKit[id]) : undefined),
     };
-  }, [status, error, items, itemsById, sections, kits, entriesByKit, suggestions, mutations, refresh]);
+  }, [status, error, items, itemsById, sections, wants, kits, entriesByKit, suggestions, mutations, refresh]);
 
   return <Context value={value}>{children}</Context>;
 }

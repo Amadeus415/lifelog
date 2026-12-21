@@ -1,4 +1,4 @@
-import { Heart, Layers, LayoutGrid, Moon, PanelLeft, Plus, Search, Settings2, Shapes, Sun, type LucideIcon } from 'lucide-react';
+import { Heart, Layers, LayoutGrid, Lightbulb, Moon, PanelLeft, Plus, Search, Settings2, Shapes, Sun, type LucideIcon } from 'lucide-react';
 import type { MouseEvent, ReactNode } from 'react';
 import { useCatalogue } from '../../hooks/useCatalogue';
 import { usePreferences } from '../../hooks/usePreferences';
@@ -17,7 +17,7 @@ export const PALETTE_KEYS = isMac ? '⌘K' : 'Ctrl K';
 /** Laptop navigation. */
 export function Rail() {
   const { path, params } = useLocation();
-  const { items, sections, kits } = useCatalogue();
+  const { items, sections, kits, wants } = useCatalogue();
   const { railCollapsed: collapsed, theme, unit, set, toggleTheme, toggleUnit } = usePreferences();
   const { openDialog } = useUI();
 
@@ -78,6 +78,7 @@ export function Rail() {
       <div className="mt-5 space-y-0.5 px-3">
         <RailLink to="/" icon={LayoutGrid} label="Catalogue" count={current.length} active={path === '/' && !activeSections.length} collapsed={collapsed} />
         <RailLink to="/outfits" icon={Layers} label="Outfits & Kits" count={kits.length} active={path.startsWith('/outfits')} collapsed={collapsed} />
+        <RailLink to="/ask" icon={Lightbulb} label="Ask" count={wants.length} active={path === '/ask'} collapsed={collapsed} />
         <RailLink to="/favorites" icon={Heart} label="Favorites" count={current.filter((i) => i.favorite).length} active={path === '/favorites'} collapsed={collapsed} />
       </div>
 

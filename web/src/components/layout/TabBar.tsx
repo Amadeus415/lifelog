@@ -1,4 +1,4 @@
-import { Ellipsis, Layers, LayoutGrid, Plus, Shapes, type LucideIcon } from 'lucide-react';
+import { Ellipsis, Layers, LayoutGrid, Lightbulb, Plus, type LucideIcon } from 'lucide-react';
 import { useLocation } from '../../hooks/useRouter';
 import { useUI } from '../../hooks/useUI';
 import { cx } from '../../utils/format';
@@ -14,7 +14,7 @@ export function TabBar({ onAdd }: { onAdd: () => void }) {
       className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 items-center border-t bg-canvas/80 px-1 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] backdrop-blur-2xl lg:hidden"
     >
       <Tab to="/" icon={LayoutGrid} label="Catalogue" active={path === '/'} />
-      <Tab to="/sections" icon={Shapes} label="Sections" active={path === '/sections'} />
+      <Tab to="/outfits" icon={Layers} label="Outfits" active={path.startsWith('/outfits')} />
       <button
         type="button"
         aria-label="Add items"
@@ -23,8 +23,8 @@ export function TabBar({ onAdd }: { onAdd: () => void }) {
       >
         <Plus className="size-7" strokeWidth={2} />
       </button>
-      <Tab to="/outfits" icon={Layers} label="Outfits" active={path.startsWith('/outfits')} />
-      <button type="button" onClick={() => openDialog({ type: 'settings' })} className={tabClass(path === '/favorites')}>
+      <Tab to="/ask" icon={Lightbulb} label="Ask" active={path === '/ask'} />
+      <button type="button" onClick={() => openDialog({ type: 'settings' })} className={tabClass(path === '/favorites' || path === '/sections')}>
         <Ellipsis className="size-[1.35rem]" strokeWidth={1.7} />
         More
       </button>
