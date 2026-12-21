@@ -4,10 +4,13 @@ A photo-first personal catalogue for your wardrobe and outdoor gear — built fo
 
 ## What It Solves
 
-- **Photo-First Base**: Upload from laptop or straight from your phone camera/library. Photos are automatically EXIF-rotated and converted to crisp, fast WebP display and thumbnail variants.
+- **Photograph It and You're Done**: Take a photo, drop in a batch, paste, or import from Google Photos. There's no form. Items appear straight away and finish themselves in the background. Lay several things out in one photo and each becomes its own item.
+- **Clean Photos**: The background is removed, exposure and white balance are corrected, and everything lands on the same backdrop. This runs on your Mac. The original is always kept, and one tap brings it back.
+- **Tagged for You**: Claude names each item and fills in brand, color, tags and sections. It only fills blanks, so it never overwrites what you typed.
+- **Ask**: Ask what you're missing, what to pack, or what to wear. Answers are built from what you own. Save a suggested outfit or kit, and collect real gaps in a list of things to get.
 - **Many-to-Many Sections**: Every item can live in as many sections as it belongs to — e.g., a UPF sun hoodie in **Hiking + Fishing + Backpacking**, or a headlamp in **Hiking + Backpacking + Camping + Hunting**. Filter by a single section or intersect multiple sections (`Match All`) to spot crossover gear.
 - **Outfits & Gear Kits**: Pull together **Work** and **Going Out / Party** outfits on a visual lookbook canvas, or build **Backpacking** and **Hunting** kits with automatic base pack weight vs. worn weight totals and an interactive packing checklist.
-- **Simple, Local-First Architecture**: Zero external services required. All data lives locally in `data/lifelog.db` (SQLite) and `data/uploads/` (WebP images), with one-click JSON export.
+- **Simple, Local-First Architecture**: All data lives locally in `data/lifelog.db` (SQLite) and `data/uploads/` (images), with one-click JSON export. Claude is the only thing that sees your photos outside this computer, and you can switch it off in Settings.
 
 ## Architecture
 
@@ -15,7 +18,7 @@ A photo-first personal catalogue for your wardrobe and outdoor gear — built fo
 lifelog/
 ├── server/          # Node 24 + Express 5 + built-in node:sqlite + sharp + Zod REST API (/api/v1)
 ├── web/             # React 19 + TypeScript + Vite + Tailwind CSS v4 (desktop + mobile PWA)
-├── data/            # Local SQLite database + processed WebP photo uploads (gitignored)
+├── data/            # Local SQLite database, photos and optional .env (gitignored)
 └── API.md           # Full REST API v1 specification
 ```
 
@@ -39,6 +42,22 @@ npm start
 ### Opening on Your Phone
 
 Both the dev server (`:5173`) and production server (`:3001`) bind to `0.0.0.0`. On startup, the server prints your local network URL (for example `http://192.168.1.42:3001` or `:5173` in dev). Open that URL in Safari/Chrome on your phone on the same Wi-Fi network, and optionally tap **Add to Home Screen** for a native app feel.
+
+### Photo Cleanup
+
+Background removal uses Apple's Vision framework through a small Swift program in `server/native/`. Lifelog compiles it the first time it's needed, which takes the Xcode command line tools (`xcode-select --install`). On other systems photos are kept as they were taken.
+
+### Claude
+
+Lifelog uses the [Claude Code](https://claude.com/claude-code) command already signed in on the computer running it, so there is no API key to set up. It uses that account's plan. **Settings → Claude** shows which account is in use and switches it off.
+
+To use an account other than your default one, create `data/.env` and point it at that account's folder:
+
+```bash
+CLAUDE_CONFIG_DIR=/Users/you/.claude-personal
+```
+
+Without Claude, photos are still cleaned up; you name and tag items yourself.
 
 ### Connecting Google Photos
 

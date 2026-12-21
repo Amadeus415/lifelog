@@ -14,7 +14,7 @@ All responses are JSON (`application/json`). Errors follow the consistent envelo
 }
 ```
 
-Uploaded images are auto-oriented (EXIF), converted to crisp WebP, and served immutably under `/uploads/display/<id>.webp` and `/uploads/thumbs/<id>.webp`.
+Uploaded images are auto-oriented (EXIF), converted to WebP, and served immutably under `/uploads/display/` and `/uploads/thumbs/`. Changing how a photo looks gives it new URLs, so use the ones in the latest response. Originals stay in `data/uploads/originals/`.
 
 ---
 
@@ -41,11 +41,30 @@ Items can belong to **any number of sections** (e.g., a sun hoodie in `hiking` +
 
 ---
 
+## Adding From Photos
+
+- `POST /api/v1/intake` — Multipart upload of one item's `photos` (max 12), with optional comma-separated `sectionIds`. Answers `202 { item }` at once, then cleans up, names, tags and files it in the background. One photo of several things becomes several items.
+- `POST /api/v1/items/:id/fill-in` — Runs the same step again on an existing item. Only blanks are filled.
+
+Follow progress on the item: `intake` is `working`, `failed` (with the reason in `intakeError`) or `null` when done.
+
+---
+
+## Claude
+
+- `GET /api/v1/ai` — `{ ready, enabled, account, reason }`
+- `PUT /api/v1/ai` — `{ enabled }`
+- `POST /api/v1/ask` — `{ messages: [{ role: "user" | "assistant", text }] }`. Streams one JSON object per line (`application/x-ndjson`): `text`, `items`, `outfit`, `gap`, `next`, or `error`.
+- `GET /api/v1/wants`, `POST /api/v1/wants` `{ name, why? }`, `DELETE /api/v1/wants/:id` — The list of things to get
+
+---
+
 ## Photos (Photo-First Catalogue Base)
 
 - `POST /api/v1/photos` — Multipart upload (`photo` or `photos[]`, max 20 files, 25MB each). Optional form field `itemId` to attach immediately. Returns `{ photo, photos }`.
 - `GET /api/v1/photos/unattached` — List uploaded photos not yet attached to an item
 - `GET /api/v1/photos/:id` — Photo metadata (`url`, `thumbUrl`, `width`, `height`, `sizeBytes`)
+- `PATCH /api/v1/photos/:id` — `{ look?: "clean" | "original", turnBy?: 90 | 180 | 270 }`
 - `DELETE /api/v1/photos/:id` — Deletes photo record & WebP files (auto-promotes next primary photo on its item)
 
 ---
@@ -105,7 +124,7 @@ Uses Google's modern **Google Photos Picker API** (`photospicker.googleapis.com/
 - `GET /api/v1/integrations/google-photos/sessions/:sessionId/media` — Lists user-selected photos (`{ mediaItems: [{ id, filename, mimeType, width, height, createTime, previewUrl }], skippedVideosCount }`)
 - `GET /api/v1/integrations/google-photos/sessions/:sessionId/preview/:mediaItemId` — Authenticated image preview proxy (keeps OAuth bearer token server-side)
 - `POST /api/v1/integrations/google-photos/sessions/:sessionId/import` — Downloads selected photos at high resolution, converts to Lifelog WebP display + thumb variants, and imports them as:
-  - `mode: "separate_items"` (each selected photo becomes its own item with optional per-photo `title` + shared `sectionIds`, `tags`, etc.)
+  - `mode: "separate_items"` (each selected photo becomes its own item then cleaned up and tagged like any other upload; `sectionIds` applies to all)
   - `mode: "one_item"` (all selected photos attached to a single new item)
   - `mode: "attach_to_item"` (appends photos to an existing `itemId`)
 - `DELETE /api/v1/integrations/google-photos/sessions/:sessionId` — Cancels and cleans up picker session
