@@ -13,6 +13,7 @@ import { createKitsRouter } from './routes/kits.js';
 import { createPhotosRouter } from './routes/photos.js';
 import { createSectionsRouter } from './routes/sections.js';
 import { createSystemRouter } from './routes/system.js';
+import { Advisor } from './services/advisor.js';
 import { Claude } from './services/claude.js';
 import { GooglePhotosService } from './services/googlePhotos.js';
 import { IntakeService } from './services/intake.js';
@@ -21,6 +22,7 @@ import { KitService } from './services/kits.js';
 import { MediaService } from './services/media.js';
 import { SectionService } from './services/sections.js';
 import { Studio } from './services/studio.js';
+import { WantService } from './services/wants.js';
 
 export interface LifelogAppContext {
   app: Express;
@@ -34,6 +36,7 @@ export interface LifelogAppContext {
     seeder: SeedManager;
     googlePhotos: GooglePhotosService;
     intake: IntakeService;
+    wants: WantService;
   };
   ready: Promise<void>;
   close: () => void;
@@ -51,6 +54,8 @@ export function createApp(overrides: Partial<AppConfig> = {}): LifelogAppContext
 
   const claude = new Claude(db, config);
   const intake = new IntakeService(items, media, sections, claude);
+  const wants = new WantService(db);
+  const advisor = new Advisor(claude, items, sections, kits, wants);
 
   const ready = seeder.ensureInitialSeed().then(() => intake.resume());
 
@@ -74,7 +79,7 @@ export function createApp(overrides: Partial<AppConfig> = {}): LifelogAppContext
   api.use('/', createSystemRouter(db, sections, items, kits, seeder));
   api.use('/sections', createSectionsRouter(sections));
   api.use('/photos', createPhotosRouter(media, items, config));
-  api.use('/', createAiRouter(claude));
+  api.use('/', createAiRouter(claude, advisor, wants));
   api.use('/intake', createIntakeRouter(intake, config));
   api.use('/items', createItemsRouter(items, media, intake, config));
   api.use('/kits', createKitsRouter(kits));
@@ -105,7 +110,7 @@ export function createApp(overrides: Partial<AppConfig> = {}): LifelogAppContext
     app,
     db,
     config,
-    services: { media, sections, items, kits, seeder, googlePhotos, intake },
+    services: { media, sections, items, kits, seeder, googlePhotos, intake, wants },
     ready,
     close: () => {
       intake.stop();

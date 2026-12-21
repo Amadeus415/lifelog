@@ -94,6 +94,13 @@ export interface ItemDTO {
   updatedAt: string;
 }
 
+export interface WantDTO {
+  id: string;
+  name: string;
+  why: string;
+  createdAt: string;
+}
+
 export interface KitItemEntryDTO {
   item: ItemDTO;
   quantity: number;
@@ -248,4 +255,16 @@ export const UpdatePhotoSchema = z.object({
   look: z.enum(PHOTO_LOOKS).optional(),
   /** Turns the photo this many degrees clockwise from how it shows now. */
   turnBy: z.union([z.literal(90), z.literal(180), z.literal(270)]).optional(),
+});
+
+export const CreateWantSchema = z.object({
+  name: z.string().trim().min(1, 'Name is required').max(140),
+  why: z.string().trim().max(600).default(''),
+});
+
+export const AskSchema = z.object({
+  messages: z
+    .array(z.object({ role: z.enum(['user', 'assistant']), text: z.string().trim().min(1).max(20000) }))
+    .min(1)
+    .max(40),
 });

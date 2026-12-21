@@ -77,6 +77,13 @@ CREATE TABLE IF NOT EXISTS kit_items (
   PRIMARY KEY (kit_id, item_id)
 );
 
+CREATE TABLE IF NOT EXISTS wants (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  why TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS app_meta (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL

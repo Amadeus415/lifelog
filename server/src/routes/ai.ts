@@ -1,10 +1,13 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import type { Advisor } from '../services/advisor.js';
 import type { Claude } from '../services/claude.js';
+import type { WantService } from '../services/wants.js';
+import { AskSchema, CreateWantSchema } from '../types.js';
 
 const SettingsSchema = z.object({ enabled: z.boolean() });
 
-export function createAiRouter(claude: Claude): Router {
+export function createAiRouter(claude: Claude, advisor: Advisor, wants: WantService): Router {
   const router = Router();
 
   router.get('/ai', async (_req, res) => {
@@ -14,6 +17,35 @@ export function createAiRouter(claude: Claude): Router {
   router.put('/ai', async (req, res) => {
     claude.setEnabled(SettingsSchema.parse(req.body).enabled);
     res.json(await claude.status());
+  });
+
+  // Answers arrive as one JSON object per line, each sent as soon as it's written.
+  router.post('/ask', async (req, res) => {
+    const { messages } = AskSchema.parse(req.body);
+    const stop = new AbortController();
+    res.on('close', () => stop.abort());
+    res.type('application/x-ndjson');
+    const send = (line: object) => res.write(`${JSON.stringify(line)}\n`);
+    try {
+      await advisor.answer(messages, send, stop.signal);
+    } catch (err) {
+      if (stop.signal.aborted) return;
+      send({ type: 'error', message: err instanceof Error ? err.message : 'Something went wrong. Try again.' });
+    }
+    res.end();
+  });
+
+  router.get('/wants', (_req, res) => {
+    res.json({ wants: wants.list() });
+  });
+
+  router.post('/wants', (req, res) => {
+    res.status(201).json({ want: wants.create(CreateWantSchema.parse(req.body)) });
+  });
+
+  router.delete('/wants/:id', (req, res) => {
+    wants.delete(req.params.id);
+    res.status(204).send();
   });
 
   return router;

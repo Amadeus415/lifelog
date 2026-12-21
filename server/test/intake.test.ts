@@ -11,7 +11,7 @@ import type { ItemDTO, PhotoDTO } from '../src/types.js';
 const asset = (name: string) => fs.readFileSync(path.join(import.meta.dirname, '..', 'seed-assets', name));
 const onMac = process.platform === 'darwin';
 
-describe('Photo intake', () => {
+describe('Photo intake and advice', () => {
   let tmpDir: string;
   let ctx: LifelogAppContext;
   let api: string;
@@ -141,5 +141,21 @@ describe('Photo intake', () => {
     const item = ctx.services.items.getById(id);
     assert.deepEqual([item.title, item.intake, item.intakeError], ['Old shell', null, '']);
     await send('PUT', '/ai', { enabled: true });
+  });
+
+  it('streams an answer that only points at real items', async () => {
+    const res = await send('POST', '/ask', { messages: [{ role: 'user', text: 'Ready for winter?' }] });
+    const blocks = (await res.text()).trim().split('\n').map((line) => JSON.parse(line));
+    assert.deepEqual(blocks.map((b) => b.type), ['text', 'items', 'text', 'gap']);
+    assert.equal(blocks[1].items.length, 1);
+    assert.ok(ctx.services.items.getById(blocks[1].items[0]));
+  });
+
+  it('keeps a list of things to get', async () => {
+    const add = async () => ((await (await send('POST', '/wants', { name: 'Warm hat', why: 'Cold' })).json()) as { want: { id: string } }).want;
+    const want = await add();
+    assert.equal((await add()).id, want.id, 'the same thing isn’t listed twice');
+    assert.equal((await send('DELETE', `/wants/${want.id}`)).status, 204);
+    assert.equal(ctx.services.wants.list().length, 0);
   });
 });
