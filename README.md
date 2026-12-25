@@ -24,7 +24,12 @@ lifelog/
 
 ## Quick Start
 
+You need [Node.js](https://nodejs.org) 24 or newer.
+
 ```bash
+git clone https://github.com/Amadeus415/lifelog.git
+cd lifelog
+
 # Install dependencies for root, server, and web
 npm run install:all
 
@@ -42,6 +47,10 @@ npm start
 ### Opening on Your Phone
 
 Both the dev server (`:5173`) and production server (`:3001`) bind to `0.0.0.0`. On startup, the server prints your local network URL (for example `http://192.168.1.42:3001` or `:5173` in dev). Open that URL in Safari/Chrome on your phone on the same Wi-Fi network, and optionally tap **Add to Home Screen** for a native app feel.
+
+### Security
+
+Lifelog has no login. Anyone who can reach the server can see, change and delete your catalogue, so only run it on a network you trust and never expose it to the internet. To keep the production server to this computer only, start it with `HOST=127.0.0.1 npm start`.
 
 ### Photo Cleanup
 
@@ -78,3 +87,7 @@ Lifelog integrates with Google's modern **Google Photos Picker API** (`photospic
 | `npm run seed` | Seed the curated starter catalogue (12 studio items + 4 outfits/kits) |
 
 See [API.md](./API.md) for full endpoint documentation.
+
+## License
+
+[MIT](./LICENSE)
