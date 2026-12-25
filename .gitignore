@@ -5,3 +5,5 @@ data/
 *.log
 .env
 .env.local
+xcuserdata/
+ios/build/
