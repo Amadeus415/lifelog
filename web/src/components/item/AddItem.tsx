@@ -24,7 +24,7 @@ const UPLOADS_AT_ONCE = 3;
 interface Upload {
   id: number;
   files: File[];
-  failed: boolean;
+  state: 'sending' | 'waiting' | 'failed';
 }
 let nextUpload = 1;
 
@@ -84,20 +84,22 @@ function FromPhotos({ initialFiles, onTypeItIn }: { initialFiles: File[]; onType
       active.current += 1;
       void addFromPhotos(upload.files, sectionIds).then((item) => {
         active.current -= 1;
-        setUploads((list) => (item ? list.filter((u) => u.id !== upload.id) : list.map((u) => (u.id === upload.id ? { ...u, failed: true } : u))));
+        setUploads((list) =>
+          item && item !== 'waiting' ? list.filter((u) => u.id !== upload.id) : list.map((u) => (u.id === upload.id ? { ...u, state: item ?? 'failed' } : u)),
+        );
         pump();
       });
     }
   };
   const send = (groups: File[][]) => {
-    const next = groups.map((files) => ({ id: nextUpload++, files, failed: false }));
+    const next = groups.map((files) => ({ id: nextUpload++, files, state: 'sending' as const }));
     setUploads((list) => [...next, ...list]);
     waiting.current.push(...next);
     setChoosing([]);
     pump();
   };
   const retry = (upload: Upload) => {
-    setUploads((list) => list.map((u) => (u.id === upload.id ? { ...u, failed: false } : u)));
+    setUploads((list) => list.map((u) => (u.id === upload.id ? { ...u, state: 'sending' } : u)));
     waiting.current.push(upload);
     pump();
   };
@@ -134,7 +136,7 @@ function FromPhotos({ initialFiles, onTypeItIn }: { initialFiles: File[]; onType
     openItem(item.id, added.map((i) => i.id));
   };
   const count = uploads.length + added.length;
-  const busy = uploads.some((u) => !u.failed) || added.some((i) => i.intake === 'working');
+  const busy = uploads.some((u) => u.state === 'sending') || added.some((i) => i.intake === 'working');
 
   if (choosing.length) {
     return <OneOrMany files={choosing} onBack={() => setChoosing([])} onSeparate={() => send(choosing.map((f) => [f]))} onTogether={() => send([choosing])} />;
@@ -165,7 +167,12 @@ function FromPhotos({ initialFiles, onTypeItIn }: { initialFiles: File[]; onType
                 <span className="aspect-[3/4] w-15 shrink-0 overflow-hidden rounded-lg bg-stage">
                   <Preview file={upload.files[0]!} />
                 </span>
-                {upload.failed ? (
+                {upload.state === 'waiting' ? (
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-medium">Kept on this device</span>
+                    <span className="text-[0.8125rem] text-ink-3">It uploads when Lifelog is back in reach.</span>
+                  </span>
+                ) : upload.state === 'failed' ? (
                   <>
                     <span className="min-w-0 flex-1">
                       <span className="block font-medium">Didn’t upload</span>
@@ -190,7 +197,7 @@ function FromPhotos({ initialFiles, onTypeItIn }: { initialFiles: File[]; onType
       </DialogBody>
       {count > 0 && (
         <DialogFooter>
-          <p className="mr-auto text-[0.8125rem] text-pretty text-ink-3">{busy ? 'You can close this. It carries on by itself.' : `${plural(added.length, 'item')} added`}</p>
+          <p className="mr-auto text-[0.8125rem] text-pretty text-ink-3">{busy ? 'You can close this. It carries on by itself.' : added.length ? `${plural(added.length, 'item')} added` : ''}</p>
           <Button variant="primary" onClick={close} className="min-w-24">
             Done
           </Button>

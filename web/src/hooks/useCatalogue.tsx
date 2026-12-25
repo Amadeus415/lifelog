@@ -1,9 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { api } from '../api/client';
+import { api, ApiError, isUnreachable } from '../api/client';
+import { outbox } from '../api/outbox';
 import { enqueue, hasPendingEdits } from '../api/queue';
 import type {
   BulkAction, Item, ItemFields, ItemPatch, Kit, KitEntry, KitEntryPatch, KitFields, Photo, Section, SectionFields, Want,
 } from '../types';
+import { notifyRefreshed, resetOffline } from '../utils/device';
 import { weighKit } from '../utils/kits';
 import { useUI } from './useUI';
 
@@ -23,12 +25,18 @@ interface CatalogueValue {
   brands: string[];
   colors: string[];
   refresh: () => Promise<void>;
+  /** Probes the server immediately, bypassing the native app's short offline breather. */
+  retry: () => Promise<void>;
+  /** The server can't be reached, so this is the last copy. */
+  offline: boolean;
+  /** New items kept on this device until they can be sent. */
+  waiting: number;
 
   wants: Want[];
 
   createItem: (fields: ItemFields) => Promise<Item | null>;
-  /** Adds one item from photos of it. Details arrive in the background. */
-  addFromPhotos: (photos: File[], sectionIds: string[]) => Promise<Item | null>;
+  /** Adds one item from photos of it. Details arrive in the background. 'waiting' if it will be sent later. */
+  addFromPhotos: (photos: File[], sectionIds: string[]) => Promise<Item | 'waiting' | null>;
   fillIn: (id: string) => Promise<boolean>;
   updateItem: (id: string, patch: ItemPatch) => Promise<boolean>;
   removeItem: (id: string) => Promise<boolean>;
@@ -62,6 +70,8 @@ interface CatalogueValue {
 const Context = createContext<CatalogueValue | null>(null);
 /** How often to look in on items that are still being worked on. */
 const WORKING_POLL_MS = 1200;
+/** How often to look for changes made on another device. Usually an empty answer. */
+const POLL_MS = 10_000;
 
 const byFrequency = (values: string[]) => {
   const counts = new Map<string, number>();
@@ -78,6 +88,8 @@ export function CatalogueProvider({ children }: { children: ReactNode }) {
   const [kits, setKits] = useState<Kit[]>([]);
   const [wants, setWants] = useState<Want[]>([]);
   const [entriesByKit, setEntries] = useState<Record<string, KitEntry[]>>({});
+  const [offline, setOffline] = useState(false);
+  const [waiting, setWaiting] = useState(0);
   const edits = useRef(0);
   /** The server's version of what's on screen, or null when they may differ. */
   const version = useRef<string | null>(null);
@@ -89,8 +101,9 @@ export function CatalogueProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(async () => {
     const before = edits.current;
     try {
-      const news = await api.catalogue(version.current);
+      const { news, offline: outOfReach } = await api.catalogue(version.current);
       setStatus('ready');
+      setOffline(outOfReach);
       // Nothing new, or something was edited while this was loading: keep what's on screen.
       if (!news || edits.current !== before) return;
       version.current = news.version;
@@ -101,9 +114,15 @@ export function CatalogueProvider({ children }: { children: ReactNode }) {
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       setError(message);
+      setOffline(true);
       setStatus((s) => (s === 'ready' ? s : 'error'));
     }
   }, []);
+
+  const retry = useCallback(async () => {
+    resetOffline();
+    await refresh();
+  }, [refresh]);
 
   useEffect(() => {
     void refresh();
@@ -111,16 +130,51 @@ export function CatalogueProvider({ children }: { children: ReactNode }) {
     const onVisible = () => {
       if (document.visibilityState === 'visible' && !hasPendingEdits()) void refresh();
     };
+    const onPull = () => void refresh().finally(notifyRefreshed);
     document.addEventListener('visibilitychange', onVisible);
-    return () => document.removeEventListener('visibilitychange', onVisible);
+    window.addEventListener('lifelog:refresh', onPull);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('lifelog:refresh', onPull);
+    };
   }, [refresh]);
 
-  // New items change by themselves for a few seconds. Runs after each refresh until all are done.
+  // New items change by themselves for a few seconds, so look more often until all are done.
+  const working = !offline && items.some((i) => i.intake === 'working');
   useEffect(() => {
-    if (!items.some((i) => i.intake === 'working')) return;
-    const timer = window.setInterval(() => !hasPendingEdits() && void refresh(), WORKING_POLL_MS);
+    const check = () => document.visibilityState === 'visible' && !hasPendingEdits() && void refresh();
+    const timer = window.setInterval(check, working ? WORKING_POLL_MS : POLL_MS);
     return () => window.clearInterval(timer);
-  }, [items, refresh]);
+  }, [working, refresh]);
+
+  // Send what was kept back as soon as the server answers again.
+  useEffect(() => {
+    void outbox.count().then(setWaiting, () => {});
+  }, []);
+  const sending = useRef(false);
+  useEffect(() => {
+    if (status !== 'ready' || offline || !waiting || sending.current) return;
+    sending.current = true;
+    void (async () => {
+      for (const { id, photos, sectionIds } of await outbox.list()) {
+        try {
+          await api.items.fromPhotos(photos, sectionIds);
+        } catch (err) {
+          // Only a photo the server turned down is given up on. Anything else is tried again after the next look.
+          if (!(err instanceof ApiError) || err.status < 400 || err.status >= 500) return setOffline(true);
+          toast(err instanceof Error ? err.message : 'A photo couldn’t be added.', { tone: 'error' });
+        }
+        await outbox.remove(id);
+        setWaiting((n) => n - 1);
+      }
+      setWaiting(await outbox.count());
+      void refresh();
+    })()
+      .catch(() => {})
+      .finally(() => {
+        sending.current = false;
+      });
+  }, [status, offline, waiting, refresh, toast]);
 
   const itemsById = useMemo(() => new Map(items.map((item) => [item.id, item])), [items]);
 
@@ -221,7 +275,20 @@ export function CatalogueProvider({ children }: { children: ReactNode }) {
     return {
       createItem: (fields: ItemFields) => save(newKey(), () => api.items.create(fields), putItem),
 
-      addFromPhotos: (photos: File[], sectionIds: string[]) => save(newKey(), () => api.items.fromPhotos(photos, sectionIds), putItem),
+      async addFromPhotos(photos: File[], sectionIds: string[]) {
+        const send = () =>
+          api.items.fromPhotos(photos, sectionIds).catch(async (err: unknown) => {
+            if (!isUnreachable(err)) throw err;
+            // No room to keep it, or a private window: the first error says it best.
+            await outbox.add(photos, sectionIds).catch(() => {
+              throw err;
+            });
+            setOffline(true);
+            setWaiting((n) => n + 1);
+            return 'waiting' as const;
+          });
+        return save(newKey(), send, (item) => item !== 'waiting' && putItem(item));
+      },
 
       fillIn: async (id: string) => (await save(`item:${id}`, () => api.items.fillIn(id), putItem)) !== null,
 
@@ -362,7 +429,7 @@ export function CatalogueProvider({ children }: { children: ReactNode }) {
         return item ? { ...entry, item } : [];
       });
     return {
-      status, error, items, itemsById, sections, wants, refresh,
+      status, error, items, itemsById, sections, wants, refresh, retry, offline, waiting,
       ...suggestions,
       ...mutations,
       kits: kits.map((kit) => {
@@ -378,7 +445,7 @@ export function CatalogueProvider({ children }: { children: ReactNode }) {
       }),
       kitEntries: (id) => (entriesByKit[id] ? live(entriesByKit[id]) : undefined),
     };
-  }, [status, error, items, itemsById, sections, wants, kits, entriesByKit, suggestions, mutations, refresh]);
+  }, [status, error, offline, waiting, items, itemsById, sections, wants, kits, entriesByKit, suggestions, mutations, refresh, retry]);
 
   return <Context value={value}>{children}</Context>;
 }

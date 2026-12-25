@@ -1,6 +1,7 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { api } from '../api/client';
 import type { GooglePhotosCredentials, GooglePhotosStatus } from '../types';
+import { inApp } from '../utils/device';
 import { navigate } from './useRouter';
 import { useUI, type GooglePhotosTarget } from './useUI';
 
@@ -92,6 +93,11 @@ export function useGooglePhotos({ watch = false } = {}) {
 
 /** A window in the middle of this one on a laptop, a new tab on a phone. Null when blocked. */
 export function openWindow(url: string, name: string, width: number, height: number): Window | null {
+  if (inApp) {
+    // The iPhone app hands other sites to Safari, so there's no window to hold on to.
+    window.open(url, '_blank');
+    return { closed: false, close() {}, focus() {} } as Window;
+  }
   if (!isDesktop()) return window.open(url, '_blank');
   const w = Math.min(width, window.screen.availWidth);
   const h = Math.min(height, window.screen.availHeight);
@@ -134,7 +140,7 @@ export async function connectGooglePhotos(target: GooglePhotosTarget = {}, crede
   // Browsers only allow a popup during the click itself, so it opens before we know where it's going.
   // It inherits a copy of this tab's sessionStorage, which tells it what it is if it loses its opener.
   storage.put('popup');
-  const popup = isDesktop() ? openWindow('', 'lifelog-google-sign-in', 520, 680) : null;
+  const popup = isDesktop() && !inApp ? openWindow('', 'lifelog-google-sign-in', 520, 680) : null;
   storage.take();
 
   set({ connecting: true });

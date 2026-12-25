@@ -20,6 +20,7 @@ import type {
   ShareLinkResult,
   Want,
 } from '../types';
+import { inApp } from '../utils/device';
 
 const BASE = '/api/v1';
 const GOOGLE_PHOTOS = '/integrations/google-photos';
@@ -49,18 +50,31 @@ export interface Catalogue {
   wants: Want[];
 }
 
+export const isUnreachable = (err: unknown) => err instanceof ApiError && err.code === 'UNREACHABLE';
+
 const unreachable = () =>
   new ApiError('Can’t reach the Lifelog server. Check that it’s running.', 'UNREACHABLE', 0);
 
+const packJson = (body: unknown): RequestInit =>
+  body ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {};
+
+/** WebKit leaves files out of requests that the iPhone app passes on, so there the form is sent as plain bytes. */
+async function packForm(form: FormData): Promise<RequestInit> {
+  if (!inApp) return { body: form };
+  // Nor can it pack a file that's still on disk, as photos from the camera and library are. Read those first.
+  const inMemory = new FormData();
+  for (const [name, value] of form) {
+    if (value instanceof File) inMemory.append(name, new File([await value.arrayBuffer()], value.name, { type: value.type }));
+    else inMemory.append(name, value);
+  }
+  const packed = new Response(inMemory);
+  return { headers: { 'Content-Type': packed.headers.get('content-type')! }, body: await packed.arrayBuffer() };
+}
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const isForm = body instanceof FormData;
   let res: Response;
   try {
-    res = await fetch(BASE + path, {
-      method,
-      headers: body && !isForm ? { 'Content-Type': 'application/json' } : undefined,
-      body: isForm ? body : body ? JSON.stringify(body) : undefined,
-    });
+    res = await fetch(BASE + path, { method, ...(body instanceof FormData ? await packForm(body) : packJson(body)) });
   } catch {
     throw unreachable();
   }
@@ -82,16 +96,18 @@ async function readJson<T>(res: Response): Promise<T> {
 export const api = {
   /**
    * Everything, archived included. Filtering happens in the browser so it's instant.
-   * Give the version you have and this is null when it's still the latest.
+   * Give the version you have and `news` is null when it's still the latest.
    */
-  async catalogue(version: string | null): Promise<{ catalogue: Catalogue; version: string | null } | null> {
+  async catalogue(version: string | null): Promise<{ news: { catalogue: Catalogue; version: string | null } | null; offline: boolean }> {
     const early = window.firstCatalogue;
     window.firstCatalogue = undefined;
     const res = await (early ?? fetch(`${BASE}/catalogue`, { headers: version ? { 'If-None-Match': version } : {} })).catch(() => {
       throw unreachable();
     });
-    if (res.status === 304) return null;
-    return { catalogue: await readJson<Catalogue>(res), version: res.headers.get('etag') };
+    // The iPhone app answers with its last copy when the server is out of reach, and says so.
+    const offline = res.headers.has('x-lifelog-offline');
+    if (res.status === 304) return { news: null, offline };
+    return { news: { catalogue: await readJson<Catalogue>(res), version: res.headers.get('etag') }, offline };
   },
 
   items: {

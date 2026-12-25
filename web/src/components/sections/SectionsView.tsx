@@ -5,6 +5,7 @@ import { useUI } from '../../hooks/useUI';
 import type { Section } from '../../types';
 import { plural } from '../../utils/format';
 import { follow } from '../layout/Rail';
+import { OfflineNote } from '../layout/OfflineNote';
 import { TopBar } from '../layout/TopBar';
 import { Button, IconButton } from '../ui/Button';
 import { Menu, MenuDivider, MenuItem } from '../ui/Menu';
@@ -20,6 +21,7 @@ export function SectionsView() {
       <div className="lg:hidden">
         <TopBar />
       </div>
+      <OfflineNote className="hidden lg:flex" />
       <main className="px-4 pb-32 lg:px-10 lg:pb-20">
         <div className="flex items-end justify-between gap-4 pt-6 pb-5 lg:pt-12 lg:pb-8">
           <div>

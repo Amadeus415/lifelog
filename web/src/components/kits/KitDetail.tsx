@@ -8,6 +8,7 @@ import type { Kit, KitEntry } from '../../types';
 import { haptic } from '../../utils/device';
 import { cx, plural, SEASON_LABELS } from '../../utils/format';
 import { weighKit } from '../../utils/kits';
+import { OfflineNote } from '../layout/OfflineNote';
 import { Button, IconButton } from '../ui/Button';
 import { EmptyState, Segmented } from '../ui/Controls';
 import { Menu, MenuDivider, MenuItem } from '../ui/Menu';
@@ -65,6 +66,7 @@ export function KitDetail({ id }: { id: string }) {
   return (
     <>
       <div className="pt-safe sticky top-0 z-20 border-b bg-canvas/85 backdrop-blur-xl">
+        <OfflineNote />
         <div className="flex h-14 items-center gap-1 px-2 lg:h-16 lg:px-8">
           <button type="button" onClick={back} className="flex h-10 items-center gap-2 rounded-full pr-4 pl-3 font-medium text-ink-2 hover:bg-hover hover:text-ink">
             <ArrowLeft className="size-[1.1rem]" strokeWidth={1.9} /> Outfits & kits

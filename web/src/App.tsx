@@ -31,7 +31,7 @@ import { useUI, type DialogSpec } from './hooks/useUI';
 
 export function App() {
   const { path, params, scrollY } = useLocation();
-  const { status, error, refresh } = useCatalogue();
+  const { status, error, retry } = useCatalogue();
   const { dialogs, closeDialog, openDialog, selection, setSelection, setQuery } = useUI();
   const itemId = params.get('item');
   const kitId = path.match(/^\/outfits\/([^/]+)/)?.[1];
@@ -79,7 +79,7 @@ export function App() {
               icon={ServerCrash}
               title="Lifelog isn’t connected"
               action={
-                <Button variant="primary" onClick={() => void refresh()}>
+                <Button variant="primary" onClick={() => void retry()}>
                   Try again
                 </Button>
               }

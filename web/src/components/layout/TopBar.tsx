@@ -5,6 +5,7 @@ import { useUI } from '../../hooks/useUI';
 import { cx } from '../../utils/format';
 import { BrandMark } from '../ui/Brand';
 import { IconButton } from '../ui/Button';
+import { OfflineNote } from './OfflineNote';
 
 interface TopBarProps {
   searchPlaceholder?: string;
@@ -24,6 +25,7 @@ export function TopBar({ searchPlaceholder, actions, onFilters, filterCount = 0,
 
   return (
     <div className="pt-safe sticky top-0 z-20 border-b bg-canvas/85 backdrop-blur-xl">
+      <OfflineNote />
       {/* Phone */}
       <div className="flex h-14 items-center gap-1 pr-2 pl-4 lg:hidden">
         {searchPlaceholder && showSearch ? (
