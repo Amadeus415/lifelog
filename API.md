@@ -7,7 +7,7 @@ All responses are JSON (`application/json`). Errors follow the consistent envelo
 ```json
 {
   "error": {
-    "code": "VALIDATION_ERROR | NOT_FOUND | CONFLICT | BAD_REQUEST | UPLOAD_ERROR | INTERNAL_ERROR",
+    "code": "VALIDATION_ERROR | NOT_FOUND | CONFLICT | BAD_REQUEST | FORBIDDEN | UPLOAD_ERROR | INTERNAL_ERROR",
     "message": "Human-readable description",
     "details": []
   }

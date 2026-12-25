@@ -49,6 +49,33 @@ describe('Lifelog REST API v1', () => {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
+  it('keeps other websites out', async () => {
+    const wants = `${baseUrl}/api/v1/wants`;
+    const headers = { 'Content-Type': 'application/json' };
+    const body = JSON.stringify({ name: 'Rain hat', why: 'For wet days' });
+
+    const read = await fetch(wants, { headers: { Origin: 'https://evil.example' } });
+    assert.equal(read.headers.get('access-control-allow-origin'), null);
+
+    for (const origin of ['https://evil.example', 'http://127.0.0.1:1', 'null']) {
+      const res = await fetch(wants, { method: 'POST', headers: { ...headers, Origin: origin }, body });
+      assert.equal(res.status, 403, origin);
+    }
+    // A plain form post needs no permission from the server, so browsers send it straight away.
+    const form = new FormData();
+    form.append('photos', new Blob(['x'], { type: 'image/png' }), 'x.png');
+    const upload = await fetch(`${baseUrl}/api/v1/intake`, { method: 'POST', headers: { Origin: 'https://evil.example' }, body: form });
+    assert.equal(upload.status, 403);
+
+    // Lifelog's own pages, and tools that aren't browsers.
+    for (const extra of [{ Origin: baseUrl }, {}]) {
+      const res = await fetch(wants, { method: 'POST', headers: { ...headers, ...extra }, body });
+      assert.ok(res.ok, `got ${res.status}`);
+      const { want } = (await res.json()) as { want: { id: string } };
+      assert.ok((await fetch(`${wants}/${want.id}`, { method: 'DELETE' })).ok);
+    }
+  });
+
   it('seeds default sections and exposes health stats', async () => {
     const healthRes = await fetch(`${baseUrl}/api/v1/health`);
     assert.equal(healthRes.status, 200);

@@ -50,7 +50,7 @@ Both the dev server (`:5173`) and production server (`:3001`) bind to `0.0.0.0`.
 
 ### Security
 
-Lifelog has no login. Anyone who can reach the server can see, change and delete your catalogue, so only run it on a network you trust and never expose it to the internet. To keep the production server to this computer only, start it with `HOST=127.0.0.1 npm start`.
+Lifelog has no login. Anyone who can reach the server can see, change and delete your catalogue, so only run it on a network you trust and never expose it to the internet. Other websites open in your browser are blocked from reading or changing it. To keep the production server to this computer only, start it with `HOST=127.0.0.1 npm start`.
 
 ### Photo Cleanup
 

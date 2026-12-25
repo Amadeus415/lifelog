@@ -1,10 +1,10 @@
 import fs from 'node:fs';
-import cors from 'cors';
 import express, { type Express } from 'express';
 import { createConfig, type AppConfig } from './config.js';
 import { openDatabase, type DB } from './db/database.js';
 import { SeedManager } from './db/seed.js';
 import { errorHandler, notFound } from './middleware/error.js';
+import { sameSiteWrites } from './middleware/sameSite.js';
 import { createAiRouter } from './routes/ai.js';
 import { createGooglePhotosRouter } from './routes/googlePhotos.js';
 import { createIntakeRouter } from './routes/intake.js';
@@ -61,7 +61,7 @@ export function createApp(overrides: Partial<AppConfig> = {}): LifelogAppContext
 
   const app = express();
   app.disable('x-powered-by');
-  app.use(cors());
+  app.use(sameSiteWrites);
   app.use(express.json({ limit: '5mb' }));
 
   // Serve processed photo uploads with long-lived immutable cache headers
