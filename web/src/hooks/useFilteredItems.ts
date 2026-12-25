@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useDeferredValue } from 'react';
 import type { Item } from '../types';
 import { filterItems, readFilters, type Filters } from '../utils/filter';
 import { useCatalogue } from './useCatalogue';
@@ -16,10 +16,11 @@ interface FilteredItems {
 /** The items the current page shows: URL filters plus the search box. */
 export function useFilteredItems(): FilteredItems {
   const { path, params } = useLocation();
-  const { query } = useUI();
+  // Typing comes first: the grid catches up when the keyboard is free.
+  const query = useDeferredValue(useUI().query);
   const { items } = useCatalogue();
-  const filters = useMemo(() => readFilters(params), [params]);
-  const visible = useMemo(() => filterItems(items, filters, query, path === '/favorites'), [items, filters, query, path]);
+  const filters = readFilters(params);
+  const visible = filterItems(items, filters, query, path === '/favorites');
 
   return {
     filters,

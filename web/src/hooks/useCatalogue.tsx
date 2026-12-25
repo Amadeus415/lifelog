@@ -79,6 +79,8 @@ export function CatalogueProvider({ children }: { children: ReactNode }) {
   const [wants, setWants] = useState<Want[]>([]);
   const [entriesByKit, setEntries] = useState<Record<string, KitEntry[]>>({});
   const edits = useRef(0);
+  /** The server's version of what's on screen, or null when they may differ. */
+  const version = useRef<string | null>(null);
   const latestItems = useRef(items);
   useEffect(() => {
     latestItems.current = items;
@@ -87,16 +89,15 @@ export function CatalogueProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(async () => {
     const before = edits.current;
     try {
-      const [nextItems, nextSections, nextKits, nextWants] = await Promise.all([
-        api.items.list(), api.sections.list(), api.kits.list(), api.wants.list(),
-      ]);
+      const news = await api.catalogue(version.current);
       setStatus('ready');
-      // Something was edited while this was loading: keep what's on screen.
-      if (edits.current !== before) return;
-      setItems(nextItems);
-      setSections(nextSections);
-      setKits(nextKits);
-      setWants(nextWants);
+      // Nothing new, or something was edited while this was loading: keep what's on screen.
+      if (!news || edits.current !== before) return;
+      version.current = news.version;
+      setItems(news.catalogue.items);
+      setSections(news.catalogue.sections);
+      setKits(news.catalogue.kits);
+      setWants(news.catalogue.wants);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       setError(message);
@@ -162,6 +163,7 @@ export function CatalogueProvider({ children }: { children: ReactNode }) {
     /** Runs a save; on failure reports it and puts the server's version back on screen. */
     async function save<T>(key: string, task: () => Promise<T>, onLatest?: (value: T) => void): Promise<T | null> {
       edits.current += 1;
+      version.current = null;
       try {
         const { value, latest } = await enqueue(key, task);
         if (latest) onLatest?.(value);

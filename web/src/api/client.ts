@@ -35,6 +35,20 @@ export class ApiError extends Error {
   }
 }
 
+declare global {
+  interface Window {
+    /** Started by index.html before the app has loaded. */
+    firstCatalogue?: Promise<Response>;
+  }
+}
+
+export interface Catalogue {
+  items: Item[];
+  sections: Section[];
+  kits: Kit[];
+  wants: Want[];
+}
+
 const unreachable = () =>
   new ApiError('Can’t reach the Lifelog server. Check that it’s running.', 'UNREACHABLE', 0);
 
@@ -52,8 +66,12 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   }
   if (res.status === 204) return undefined as T;
 
+  return readJson<T>(res);
+}
+
+async function readJson<T>(res: Response): Promise<T> {
   const data = await res.json().catch(() => null);
-  if (!res.ok) {
+  if (!res.ok || !data) {
     // The dev proxy answers with a bodyless 5xx when the API is down.
     if (!data?.error) throw unreachable();
     throw new ApiError(data.error.message, data.error.code, res.status);
@@ -62,9 +80,21 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 }
 
 export const api = {
+  /**
+   * Everything, archived included. Filtering happens in the browser so it's instant.
+   * Give the version you have and this is null when it's still the latest.
+   */
+  async catalogue(version: string | null): Promise<{ catalogue: Catalogue; version: string | null } | null> {
+    const early = window.firstCatalogue;
+    window.firstCatalogue = undefined;
+    const res = await (early ?? fetch(`${BASE}/catalogue`, { headers: version ? { 'If-None-Match': version } : {} })).catch(() => {
+      throw unreachable();
+    });
+    if (res.status === 304) return null;
+    return { catalogue: await readJson<Catalogue>(res), version: res.headers.get('etag') };
+  },
+
   items: {
-    /** Everything, archived included. Filtering happens in the browser so it's instant. */
-    list: () => request<{ items: Item[] }>('GET', '/items?status=all').then((r) => r.items),
     get: (id: string) => request<{ item: Item }>('GET', `/items/${id}`).then((r) => r.item),
     create: (fields: ItemFields) => request<{ item: Item }>('POST', '/items', fields).then((r) => r.item),
     /** Photos of one item. It comes back at once, then gets cleaned up and tagged in the background. */
@@ -95,7 +125,6 @@ export const api = {
   },
 
   sections: {
-    list: () => request<{ sections: Section[] }>('GET', '/sections').then((r) => r.sections),
     create: (fields: SectionFields) =>
       request<{ section: Section }>('POST', '/sections', fields).then((r) => r.section),
     update: (id: string, patch: Partial<SectionFields>) =>
@@ -106,7 +135,6 @@ export const api = {
   },
 
   kits: {
-    list: () => request<{ kits: Kit[] }>('GET', '/kits').then((r) => r.kits),
     get: (id: string) => request<{ kit: Kit }>('GET', `/kits/${id}`).then((r) => r.kit),
     create: (fields: KitFields & { itemIds?: string[] }) =>
       request<{ kit: Kit }>('POST', '/kits', fields).then((r) => r.kit),
@@ -145,7 +173,6 @@ export const api = {
   },
 
   wants: {
-    list: () => request<{ wants: Want[] }>('GET', '/wants').then((r) => r.wants),
     create: (want: { name: string; why?: string }) => request<{ want: Want }>('POST', '/wants', want).then((r) => r.want),
     remove: (id: string) => request<void>('DELETE', `/wants/${id}`),
   },

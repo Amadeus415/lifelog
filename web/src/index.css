@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@import './fonts/fonts.css';
 
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 /* True for a mouse or trackpad; hover-only controls stay visible on touch. */
