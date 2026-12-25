@@ -22,6 +22,13 @@ lifelog/
 └── API.md           # Full REST API v1 specification
 ```
 
+It stays quick with thousands of items by keeping a few things simple:
+
+- **One copy, one request.** The app loads the whole catalogue from `GET /catalogue`, then searches and filters it in memory. Checking for changes gets an empty `304` unless something was written; SQLite keeps the revision, so there is no cache to clear by hand.
+- **No server build.** Node runs the TypeScript in `server/src` as it is. `npm run build` only checks its types.
+- **SQL does the filtering.** The REST lists fill out only the page you asked for.
+- **Nothing from elsewhere.** Fonts are bundled, so pages open without the internet.
+
 ## Quick Start
 
 You need [Node.js](https://nodejs.org) 24 or newer.
@@ -81,7 +88,7 @@ Lifelog integrates with Google's modern **Google Photos Picker API** (`photospic
 | Command | Description |
 | --- | --- |
 | `npm run dev` | Run API + Vite frontend concurrently with hot reload |
-| `npm run build` | Typecheck and build both `server/` and `web/` |
+| `npm run build` | Typecheck both, and build `web/` |
 | `npm start` | Start production server (serves API + built frontend on port `3001`) |
 | `npm test` | Run backend API integration tests |
 | `npm run seed` | Seed the curated starter catalogue (12 studio items + 4 outfits/kits) |

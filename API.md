@@ -21,6 +21,7 @@ Uploaded images are auto-oriented (EXIF), converted to WebP, and served immutabl
 ## System & Data Ownership
 
 - `GET /api/v1/health` — Returns `{ status, version, counts: { sections, items, photos, kits, demoItems } }`
+- `GET /api/v1/catalogue` — Everything at once: `{ items, sections, kits, wants }`, archived items included. Send the `ETag` back as `If-None-Match` to get an empty `304` when nothing has changed.
 - `GET /api/v1/tags` — Returns `{ tags: [{ name, count }] }` across all active items
 - `GET /api/v1/export` — Full JSON backup of sections, items, and kits
 - `POST /api/v1/demo/seed` — Seeds the starter studio catalogue (idempotent if demo items exist)
