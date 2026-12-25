@@ -5,7 +5,9 @@ import { openDatabase, type DB } from './db/database.ts';
 import { SeedManager } from './db/seed.ts';
 import { errorHandler, notFound } from './middleware/error.ts';
 import { sameSiteWrites } from './middleware/sameSite.ts';
+import { createWebApp } from './middleware/webApp.ts';
 import { createAiRouter } from './routes/ai.ts';
+import { createCatalogueRouter } from './routes/catalogue.ts';
 import { createGooglePhotosRouter } from './routes/googlePhotos.ts';
 import { createIntakeRouter } from './routes/intake.ts';
 import { createItemsRouter } from './routes/items.ts';
@@ -77,6 +79,7 @@ export function createApp(overrides: Partial<AppConfig> = {}): LifelogAppContext
   // Versioned REST API
   const api = express.Router();
   api.use('/', createSystemRouter(db, sections, items, kits, seeder));
+  api.use('/catalogue', createCatalogueRouter(db, items, sections, kits, wants));
   api.use('/sections', createSectionsRouter(sections));
   api.use('/photos', createPhotosRouter(media, items, config));
   api.use('/', createAiRouter(claude, advisor, wants));
@@ -93,15 +96,7 @@ export function createApp(overrides: Partial<AppConfig> = {}): LifelogAppContext
 
   // Serve built frontend in production if web/dist exists
   if (fs.existsSync(config.webDistDir)) {
-    app.use(express.static(config.webDistDir, { index: false }));
-    app.get('/{*splat}', (req, res, next) => {
-      if (req.path.startsWith('/api/') || req.path.startsWith('/uploads/')) {
-        next();
-        return;
-      }
-      // With a root, folders like ~/.t3 above it aren't mistaken for hidden files and refused.
-      res.sendFile('index.html', { root: config.webDistDir });
-    });
+    app.use(createWebApp(config.webDistDir));
   }
 
   app.use(errorHandler);
