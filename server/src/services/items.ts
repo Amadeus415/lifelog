@@ -86,6 +86,25 @@ function parseTags(json: string): string[] {
   }
 }
 
+/** Everything about an item that search looks through. */
+const SEARCH_TEXT = `fold(concat_ws(' ', i.title, i.brand, i.notes, i.color, i.size, i.season, i.status,
+  (SELECT group_concat(value, ' ') FROM json_each(i.tags_json)),
+  (SELECT group_concat(s.name || ' ' || s.slug, ' ') FROM item_sections x JOIN sections s ON s.id = x.section_id WHERE x.item_id = i.id),
+  (SELECT group_concat(k.name || ' ' || k.occasion, ' ') FROM kit_items x JOIN kits k ON k.id = x.kit_id WHERE x.item_id = i.id)))`;
+
+const byTitle = (a: ItemRow, b: ItemRow) => a.title.localeCompare(b.title);
+/** ISO dates sort as plain text. */
+const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+const SORTERS: Record<ItemSort, (a: ItemRow, b: ItemRow) => number> = {
+  newest: (a, b) => compare(b.created_at, a.created_at),
+  oldest: (a, b) => compare(a.created_at, b.created_at),
+  name: byTitle,
+  weight_asc: (a, b) => (a.weight_grams ?? Infinity) - (b.weight_grams ?? Infinity) || byTitle(a, b),
+  weight_desc: (a, b) => (b.weight_grams ?? -1) - (a.weight_grams ?? -1) || byTitle(a, b),
+  recently_updated: (a, b) => compare(b.updated_at, a.updated_at),
+};
+
 export class ItemService {
   private readonly db: DB;
   private readonly media: MediaService;
@@ -98,127 +117,49 @@ export class ItemService {
   }
 
   list(query: ItemListQuery = {}): ItemListResponse {
-    const allRows = this.db.prepare('SELECT * FROM items').all() as unknown as ItemRow[];
-    const hydrated = this.hydrateItems(allRows);
+    const where: string[] = [];
+    const values: Array<string | number> = [];
+    const only = (condition: string, ...params: Array<string | number>) => {
+      where.push(condition);
+      values.push(...params);
+    };
 
-    // Resolve requested sections (ids or slugs)
-    const requestedSections = query.sections?.filter(Boolean) ?? [];
-    let resolvedSectionIds: string[] | null = null;
-    if (requestedSections.length > 0) {
-      resolvedSectionIds = this.sections.resolveSectionIds(requestedSections);
-      if (resolvedSectionIds.length === 0) {
-        return {
-          items: [],
-          total: 0,
-          facets: this.buildFacets([]),
-        };
-      }
+    // Archived items stay out unless asked for.
+    if (!query.status) only("i.status != 'archived'");
+    else if (query.status !== 'all') only('i.status = ?', query.status);
+    if (query.favorite !== undefined) only('i.favorite = ?', query.favorite ? 1 : 0);
+    if (query.season && query.season !== 'all') only('i.season = ?', query.season);
+    if (query.brand) only('fold(i.brand) = ?', query.brand.toLowerCase());
+    if (query.color) only('instr(fold(i.color), ?) > 0', query.color.toLowerCase());
+
+    const wanted = query.sections?.filter(Boolean) ?? [];
+    if (wanted.length) {
+      const ids = this.sections.resolveSectionIds(wanted);
+      only(
+        `(SELECT COUNT(*) FROM item_sections WHERE item_id = i.id AND section_id IN (SELECT value FROM json_each(?))) >= ?`,
+        JSON.stringify(ids),
+        query.sectionMatch === 'all' ? Math.max(1, ids.length) : 1,
+      );
     }
+    const tags = normalizeTags(query.tags ?? []);
+    if (tags.length) {
+      only(
+        `NOT EXISTS (SELECT 1 FROM json_each(?) WHERE value NOT IN (SELECT value FROM json_each(i.tags_json)))`,
+        JSON.stringify(tags),
+      );
+    }
+    const words = (query.q ?? '').toLowerCase().split(/\s+/).filter(Boolean);
+    if (words.length) only(`NOT EXISTS (SELECT 1 FROM json_each(?) WHERE instr(${SEARCH_TEXT}, value) = 0)`, JSON.stringify(words));
 
-    const matchMode = query.sectionMatch === 'all' ? 'all' : 'any';
-    const searchTerms = (query.q ?? '')
-      .trim()
-      .toLowerCase()
-      .split(/\s+/)
-      .filter(Boolean);
-    const requestedTags = normalizeTags(query.tags ?? []);
+    const rows = this.db
+      .prepare(`SELECT i.* FROM items i ${where.length ? `WHERE ${where.join(' AND ')}` : ''}`)
+      .all(...values) as unknown as ItemRow[];
+    rows.sort(SORTERS[query.sort ?? 'newest']);
 
-    // Filter pipeline
-    const filtered = hydrated.filter((item) => {
-      // Status filter: exclude archived by default unless explicitly asked
-      if (query.status && query.status !== 'all') {
-        if (item.status !== query.status) return false;
-      } else if (!query.status) {
-        if (item.status === 'archived') return false;
-      }
-
-      if (query.favorite !== undefined && item.favorite !== query.favorite) {
-        return false;
-      }
-
-      if (query.season && query.season !== 'all') {
-        if (item.season !== query.season) return false;
-      }
-
-      if (query.brand) {
-        if (item.brand.toLowerCase() !== query.brand.toLowerCase()) return false;
-      }
-
-      if (query.color) {
-        if (!item.color.toLowerCase().includes(query.color.toLowerCase())) return false;
-      }
-
-      if (resolvedSectionIds && resolvedSectionIds.length > 0) {
-        const itemSectionIds = new Set(item.sections.map((s) => s.id));
-        if (matchMode === 'all') {
-          if (!resolvedSectionIds.every((sid) => itemSectionIds.has(sid))) return false;
-        } else {
-          if (!resolvedSectionIds.some((sid) => itemSectionIds.has(sid))) return false;
-        }
-      }
-
-      if (requestedTags.length > 0) {
-        const itemTagSet = new Set(item.tags);
-        if (!requestedTags.every((t) => itemTagSet.has(t))) return false;
-      }
-
-      if (searchTerms.length > 0) {
-        const haystack = [
-          item.title,
-          item.brand,
-          item.notes,
-          item.color,
-          item.size,
-          item.season,
-          item.status,
-          ...item.tags,
-          ...item.sections.map((s) => `${s.name} ${s.slug}`),
-          ...item.kits.map((k) => `${k.name} ${k.occasion}`),
-        ]
-          .join(' ')
-          .toLowerCase();
-
-        if (!searchTerms.every((term) => haystack.includes(term))) {
-          return false;
-        }
-      }
-
-      return true;
-    });
-
-    const sort = query.sort ?? 'newest';
-    filtered.sort((a, b) => {
-      switch (sort) {
-        case 'oldest':
-          return a.createdAt.localeCompare(b.createdAt);
-        case 'name':
-          return a.title.localeCompare(b.title);
-        case 'weight_asc': {
-          const aw = a.weightGrams ?? Number.POSITIVE_INFINITY;
-          const bw = b.weightGrams ?? Number.POSITIVE_INFINITY;
-          return aw - bw || a.title.localeCompare(b.title);
-        }
-        case 'weight_desc': {
-          const aw = a.weightGrams ?? -1;
-          const bw = b.weightGrams ?? -1;
-          return bw - aw || a.title.localeCompare(b.title);
-        }
-        case 'recently_updated':
-          return b.updatedAt.localeCompare(a.updatedAt);
-        case 'newest':
-        default:
-          return b.createdAt.localeCompare(a.createdAt);
-      }
-    });
-
-    const total = filtered.length;
-    const facets = this.buildFacets(filtered);
-
+    // Only the page asked for is filled out with photos, sections and kits.
     const offset = Math.max(0, query.offset ?? 0);
-    const limit = query.limit ? Math.min(500, Math.max(1, query.limit)) : total || 100;
-    const paged = filtered.slice(offset, offset + limit);
-
-    return { items: paged, total, facets };
+    const end = query.limit ? offset + Math.min(500, Math.max(1, query.limit)) : undefined;
+    return { items: this.hydrateItems(rows.slice(offset, end)), total: rows.length, facets: buildFacets(rows) };
   }
 
   getById(id: string): ItemDTO {
@@ -232,10 +173,9 @@ export class ItemService {
   getByIds(ids: string[]): Map<string, ItemDTO> {
     const map = new Map<string, ItemDTO>();
     if (ids.length === 0) return map;
-    const placeholders = ids.map(() => '?').join(', ');
     const rows = this.db
-      .prepare(`SELECT * FROM items WHERE id IN (${placeholders})`)
-      .all(...ids) as unknown as ItemRow[];
+      .prepare('SELECT * FROM items WHERE id IN (SELECT value FROM json_each(?))')
+      .all(JSON.stringify(ids)) as unknown as ItemRow[];
     for (const item of this.hydrateItems(rows)) {
       map.set(item.id, item);
     }
@@ -578,15 +518,14 @@ export class ItemService {
 
   private hydrateItems(rows: ItemRow[]): ItemDTO[] {
     if (rows.length === 0) return [];
-    const itemIds = rows.map((r) => r.id);
-    const placeholders = itemIds.map(() => '?').join(', ');
+    const itemIds = JSON.stringify(rows.map((r) => r.id));
 
     // Photos
     const photoRows = this.db
       .prepare(
-        `SELECT * FROM photos WHERE item_id IN (${placeholders}) ORDER BY sort_order ASC, created_at ASC`,
+        `SELECT * FROM photos WHERE item_id IN (SELECT value FROM json_each(?)) ORDER BY sort_order ASC, created_at ASC`,
       )
-      .all(...itemIds) as unknown as PhotoRow[];
+      .all(itemIds) as unknown as PhotoRow[];
     const photosByItem = new Map<string, PhotoDTO[]>();
     for (const p of photoRows) {
       if (!p.item_id) continue;
@@ -601,10 +540,10 @@ export class ItemService {
         `SELECT isec.item_id, s.id, s.name, s.slug, s.icon, s.color
          FROM item_sections isec
          JOIN sections s ON s.id = isec.section_id
-         WHERE isec.item_id IN (${placeholders})
+         WHERE isec.item_id IN (SELECT value FROM json_each(?))
          ORDER BY s.sort_order ASC, s.name ASC`,
       )
-      .all(...itemIds) as unknown as Array<SectionRefDTO & { item_id: string }>;
+      .all(itemIds) as unknown as Array<SectionRefDTO & { item_id: string }>;
     const sectionsByItem = new Map<string, SectionRefDTO[]>();
     for (const s of sectionRows) {
       const list = sectionsByItem.get(s.item_id) ?? [];
@@ -618,10 +557,10 @@ export class ItemService {
         `SELECT ki.item_id, k.id, k.name, k.type, k.occasion
          FROM kit_items ki
          JOIN kits k ON k.id = ki.kit_id
-         WHERE ki.item_id IN (${placeholders})
+         WHERE ki.item_id IN (SELECT value FROM json_each(?))
          ORDER BY k.updated_at DESC`,
       )
-      .all(...itemIds) as unknown as Array<{
+      .all(itemIds) as unknown as Array<{
       item_id: string;
       id: string;
       name: string;
@@ -667,34 +606,34 @@ export class ItemService {
       };
     });
   }
+}
 
-  private buildFacets(items: ItemDTO[]): ItemFacets {
-    const tagCounts = new Map<string, number>();
-    const brandCounts = new Map<string, number>();
-    const seasonCounts = new Map<string, number>();
-    const statusCounts = new Map<string, number>();
+function buildFacets(rows: ItemRow[]): ItemFacets {
+  const tagCounts = new Map<string, number>();
+  const brandCounts = new Map<string, number>();
+  const seasonCounts = new Map<string, number>();
+  const statusCounts = new Map<string, number>();
 
-    for (const item of items) {
-      for (const tag of item.tags) {
-        tagCounts.set(tag, (tagCounts.get(tag) ?? 0) + 1);
-      }
-      if (item.brand) {
-        brandCounts.set(item.brand, (brandCounts.get(item.brand) ?? 0) + 1);
-      }
-      seasonCounts.set(item.season, (seasonCounts.get(item.season) ?? 0) + 1);
-      statusCounts.set(item.status, (statusCounts.get(item.status) ?? 0) + 1);
+  for (const item of rows) {
+    for (const tag of parseTags(item.tags_json)) {
+      tagCounts.set(tag, (tagCounts.get(tag) ?? 0) + 1);
     }
-
-    const toSorted = (map: Map<string, number>) =>
-      [...map.entries()]
-        .map(([name, count]) => ({ name, count }))
-        .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
-
-    return {
-      tags: toSorted(tagCounts),
-      brands: toSorted(brandCounts),
-      seasons: toSorted(seasonCounts),
-      statuses: toSorted(statusCounts),
-    };
+    if (item.brand) {
+      brandCounts.set(item.brand, (brandCounts.get(item.brand) ?? 0) + 1);
+    }
+    seasonCounts.set(item.season, (seasonCounts.get(item.season) ?? 0) + 1);
+    statusCounts.set(item.status, (statusCounts.get(item.status) ?? 0) + 1);
   }
+
+  const toSorted = (map: Map<string, number>) =>
+    [...map.entries()]
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+
+  return {
+    tags: toSorted(tagCounts),
+    brands: toSorted(brandCounts),
+    seasons: toSorted(seasonCounts),
+    statuses: toSorted(statusCounts),
+  };
 }

@@ -40,8 +40,8 @@ export function createSystemRouter(
 
   router.get('/export', (_req, res) => {
     const allSections = sections.list();
-    const allItems = items.list({ status: 'all', limit: 10000 }).items;
-    const allKits = kits.list().map((k) => kits.getById(k.id));
+    const allItems = items.list({ status: 'all' }).items;
+    const allKits = kits.listFull();
 
     res.json({
       exportedAt: new Date().toISOString(),

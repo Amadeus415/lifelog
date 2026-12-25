@@ -79,7 +79,7 @@ export class Advisor {
   }
 
   private brief(): { system: string; idOf: Map<string, string> } {
-    const items = this.items.list({ status: 'all' }).items.filter((i) => i.status !== 'archived' && i.intake !== 'working');
+    const items = this.items.list().items.filter((i) => i.intake !== 'working');
     const refOf = new Map(items.map((item, i) => [item.id, `i${i + 1}`]));
     const line = (parts: Array<string | false | null | undefined>) => parts.filter(Boolean).join(' | ');
 
@@ -98,9 +98,8 @@ export class Advisor {
         item.notes.slice(0, 200),
       ]),
     );
-    const kits = this.kits.list().map((kit) => {
-      const members = this.kits.getById(kit.id).items ?? [];
-      return line([kit.name, kit.type, members.map((e) => refOf.get(e.item.id) ?? e.item.title).join(' ')]);
+    const kits = this.kits.listFull().map((kit) => {
+      return line([kit.name, kit.type, (kit.items ?? []).map((e) => refOf.get(e.item.id) ?? e.item.title).join(' ')]);
     });
     const wants = this.wants.list().map((w) => w.name);
     const today = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });

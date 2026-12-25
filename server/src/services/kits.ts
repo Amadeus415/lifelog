@@ -83,6 +83,12 @@ export class KitService {
     });
   }
 
+  /** Every kit with its items filled in. */
+  listFull(): KitDTO[] {
+    const rows = this.db.prepare('SELECT * FROM kits ORDER BY favorite DESC, updated_at DESC').all() as unknown as KitRow[];
+    return this.hydrateKits(rows, true);
+  }
+
   getById(id: string): KitDTO {
     const row = this.db.prepare('SELECT * FROM kits WHERE id = ?').get(id) as KitRow | undefined;
     if (!row) {
@@ -351,14 +357,12 @@ export class KitService {
 
   private hydrateKits(rows: KitRow[], includeItems: boolean): KitDTO[] {
     if (rows.length === 0) return [];
-    const kitIds = rows.map((r) => r.id);
-    const placeholders = kitIds.map(() => '?').join(', ');
 
     const kitItemRows = this.db
       .prepare(
-        `SELECT * FROM kit_items WHERE kit_id IN (${placeholders}) ORDER BY sort_order ASC`,
+        'SELECT * FROM kit_items WHERE kit_id IN (SELECT value FROM json_each(?)) ORDER BY sort_order ASC',
       )
-      .all(...kitIds) as unknown as KitItemRow[];
+      .all(JSON.stringify(rows.map((r) => r.id))) as unknown as KitItemRow[];
 
     const allItemIds = [...new Set(kitItemRows.map((r) => r.item_id))];
     const itemMap = this.items.getByIds(allItemIds);

@@ -75,8 +75,10 @@ export class MediaService {
     const id = crypto.randomUUID();
     const originalRel = `originals/${id}.webp`;
     const original = await this.readPhoto(buffer);
-    await fs.promises.writeFile(this.file(originalRel), original);
-    const { displayRel, thumbRel, width, height, sizeBytes } = await this.render(id, original);
+    const [{ displayRel, thumbRel, width, height, sizeBytes }] = await Promise.all([
+      this.render(id, original),
+      fs.promises.writeFile(this.file(originalRel), original),
+    ]);
 
     const createdAt = nowIso();
     const itemId = options.itemId ?? null;
@@ -262,14 +264,16 @@ export class MediaService {
   private async render(id: string, image: Buffer, version = '') {
     const displayRel = `display/${id}${version}.webp`;
     const thumbRel = `thumbs/${id}${version}.webp`;
-    const { width, height, size } = await sharp(image)
-      .resize(1600, 1600, { fit: 'inside', withoutEnlargement: true })
-      .webp({ quality: 86, effort: 4 })
-      .toFile(this.file(displayRel));
-    await sharp(image)
-      .resize(640, 800, { fit: 'inside', withoutEnlargement: true })
-      .webp({ quality: 82, effort: 4 })
-      .toFile(this.file(thumbRel));
+    const [{ width, height, size }] = await Promise.all([
+      sharp(image)
+        .resize(1600, 1600, { fit: 'inside', withoutEnlargement: true })
+        .webp({ quality: 86, effort: 4 })
+        .toFile(this.file(displayRel)),
+      sharp(image)
+        .resize(640, 800, { fit: 'inside', withoutEnlargement: true })
+        .webp({ quality: 82, effort: 4 })
+        .toFile(this.file(thumbRel)),
+    ]);
     return { displayRel, thumbRel, width, height, sizeBytes: size };
   }
 
