@@ -1,9 +1,9 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import type { Advisor } from '../services/advisor.js';
-import type { Claude } from '../services/claude.js';
-import type { WantService } from '../services/wants.js';
-import { AskSchema, CreateWantSchema } from '../types.js';
+import type { Advisor } from '../services/advisor.ts';
+import type { Claude } from '../services/claude.ts';
+import type { WantService } from '../services/wants.ts';
+import { AskSchema, CreateWantSchema } from '../types.ts';
 
 const SettingsSchema = z.object({ enabled: z.boolean() });
 

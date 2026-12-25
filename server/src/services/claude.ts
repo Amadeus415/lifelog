@@ -1,9 +1,9 @@
 import { execFile, spawn } from 'node:child_process';
 import os from 'node:os';
 import { promisify } from 'node:util';
-import type { AppConfig } from '../config.js';
-import type { DB } from '../db/database.js';
-import { HttpError } from '../middleware/error.js';
+import type { AppConfig } from '../config.ts';
+import type { DB } from '../db/database.ts';
+import { HttpError } from '../middleware/error.ts';
 
 const run = promisify(execFile);
 const MODEL = 'claude-opus-5-5';
@@ -41,10 +41,13 @@ const unavailable = (message: string) => new HttpError(503, 'AI_UNAVAILABLE', me
 export class Claude {
   private checked: { at: number; status: Promise<Omit<ClaudeStatus, 'enabled'>> } | undefined;
 
-  constructor(
-    private readonly db: DB,
-    private readonly config: AppConfig,
-  ) {}
+  private readonly db: DB;
+  private readonly config: AppConfig;
+
+  constructor(db: DB, config: AppConfig) {
+    this.db = db;
+    this.config = config;
+  }
 
   async status(): Promise<ClaudeStatus> {
     if (!this.checked || Date.now() - this.checked.at > STATUS_TTL_MS) this.checked = { at: Date.now(), status: this.check() };

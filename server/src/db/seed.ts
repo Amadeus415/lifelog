@@ -1,12 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { AppConfig } from '../config.js';
-import type { DB } from './database.js';
-import type { ItemService } from '../services/items.js';
-import type { KitService } from '../services/kits.js';
-import type { MediaService } from '../services/media.js';
-import type { SectionService } from '../services/sections.js';
-import type { Season } from '../types.js';
+import type { AppConfig } from '../config.ts';
+import type { DB } from './database.ts';
+import type { ItemService } from '../services/items.ts';
+import type { KitService } from '../services/kits.ts';
+import type { MediaService } from '../services/media.ts';
+import type { SectionService } from '../services/sections.ts';
+import type { Season } from '../types.ts';
 
 export const DEFAULT_SECTIONS = [
   {
@@ -261,14 +261,21 @@ const DEMO_ITEMS: DemoItemDef[] = [
 ];
 
 export class SeedManager {
-  constructor(
-    private readonly db: DB,
-    private readonly config: AppConfig,
-    private readonly sections: SectionService,
-    private readonly items: ItemService,
-    private readonly kits: KitService,
-    private readonly media: MediaService,
-  ) {}
+  private readonly db: DB;
+  private readonly config: AppConfig;
+  private readonly sections: SectionService;
+  private readonly items: ItemService;
+  private readonly kits: KitService;
+  private readonly media: MediaService;
+
+  constructor(db: DB, config: AppConfig, sections: SectionService, items: ItemService, kits: KitService, media: MediaService) {
+    this.db = db;
+    this.config = config;
+    this.sections = sections;
+    this.items = items;
+    this.kits = kits;
+    this.media = media;
+  }
 
   ensureDefaultSections(): void {
     const count = Number(

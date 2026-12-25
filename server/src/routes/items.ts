@@ -1,17 +1,17 @@
 import { Router } from 'express';
 import multer from 'multer';
-import type { AppConfig } from '../config.js';
-import { badRequest } from '../middleware/error.js';
-import type { IntakeService } from '../services/intake.js';
-import type { ItemService } from '../services/items.js';
-import type { MediaService } from '../services/media.js';
+import type { AppConfig } from '../config.ts';
+import { badRequest } from '../middleware/error.ts';
+import type { IntakeService } from '../services/intake.ts';
+import type { ItemService } from '../services/items.ts';
+import type { MediaService } from '../services/media.ts';
 import {
   BulkItemsSchema,
   CreateItemSchema,
   ITEM_SORTS,
   UpdateItemSchema,
   type ItemSort,
-} from '../types.js';
+} from '../types.ts';
 
 function parseCsvParam(value: unknown): string[] {
   if (typeof value === 'string') {

@@ -1,10 +1,10 @@
 import { Router } from 'express';
-import type { SectionService } from '../services/sections.js';
+import type { SectionService } from '../services/sections.ts';
 import {
   CreateSectionSchema,
   ReorderSectionsSchema,
   UpdateSectionSchema,
-} from '../types.js';
+} from '../types.ts';
 
 export function createSectionsRouter(sections: SectionService): Router {
   const router = Router();

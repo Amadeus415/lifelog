@@ -1,12 +1,16 @@
 import crypto from 'node:crypto';
-import type { DB } from '../db/database.js';
-import { nowIso } from '../db/database.js';
-import { notFound } from '../middleware/error.js';
-import type { WantDTO } from '../types.js';
+import type { DB } from '../db/database.ts';
+import { nowIso } from '../db/database.ts';
+import { notFound } from '../middleware/error.ts';
+import type { WantDTO } from '../types.ts';
 
 /** Things to get: a short list, newest last. */
 export class WantService {
-  constructor(private readonly db: DB) {}
+  private readonly db: DB;
+
+  constructor(db: DB) {
+    this.db = db;
+  }
 
   list(): WantDTO[] {
     const rows = this.db.prepare('SELECT id, name, why, created_at FROM wants ORDER BY created_at').all();

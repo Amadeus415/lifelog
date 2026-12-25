@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
-import type { DB } from '../db/database.js';
-import { nowIso, runInTransaction } from '../db/database.js';
-import { notFound } from '../middleware/error.js';
+import type { DB } from '../db/database.ts';
+import { nowIso, runInTransaction } from '../db/database.ts';
+import { notFound } from '../middleware/error.ts';
 import type {
   KitDTO,
   KitItemEntryDTO,
@@ -9,9 +9,9 @@ import type {
   KitWeightSummaryDTO,
   Season,
   SectionRefDTO,
-} from '../types.js';
-import { ItemService } from './items.js';
-import { SectionService } from './sections.js';
+} from '../types.ts';
+import { ItemService } from './items.ts';
+import { SectionService } from './sections.ts';
 
 interface KitRow {
   id: string;
@@ -46,11 +46,15 @@ export interface KitItemInput {
 }
 
 export class KitService {
-  constructor(
-    private readonly db: DB,
-    private readonly items: ItemService,
-    private readonly sections: SectionService,
-  ) {}
+  private readonly db: DB;
+  private readonly items: ItemService;
+  private readonly sections: SectionService;
+
+  constructor(db: DB, items: ItemService, sections: SectionService) {
+    this.db = db;
+    this.items = items;
+    this.sections = sections;
+  }
 
   list(query: { type?: KitType; section?: string; q?: string; favorite?: boolean } = {}): KitDTO[] {
     const rows = this.db

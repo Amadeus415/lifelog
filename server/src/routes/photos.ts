@@ -1,10 +1,10 @@
 import { Router } from 'express';
 import multer from 'multer';
-import type { AppConfig } from '../config.js';
-import { badRequest } from '../middleware/error.js';
-import type { ItemService } from '../services/items.js';
-import type { MediaService } from '../services/media.js';
-import { UpdatePhotoSchema } from '../types.js';
+import type { AppConfig } from '../config.ts';
+import { badRequest } from '../middleware/error.ts';
+import type { ItemService } from '../services/items.ts';
+import type { MediaService } from '../services/media.ts';
+import { UpdatePhotoSchema } from '../types.ts';
 
 export function createPhotosRouter(
   media: MediaService,

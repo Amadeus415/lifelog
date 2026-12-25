@@ -5,8 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import sharp from 'sharp';
-import { createApp, type LifelogAppContext } from '../src/app.js';
-import type { ItemDTO, PhotoDTO } from '../src/types.js';
+import { createApp, type LifelogAppContext } from '../src/app.ts';
+import type { ItemDTO, PhotoDTO } from '../src/types.ts';
 
 const asset = (name: string) => fs.readFileSync(path.join(import.meta.dirname, '..', 'seed-assets', name));
 const onMac = process.platform === 'darwin';

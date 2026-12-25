@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import sharp from 'sharp';
-import type { AppConfig } from '../config.js';
+import type { AppConfig } from '../config.ts';
 
 const run = promisify(execFile);
 
@@ -44,7 +44,11 @@ const clamp = (n: number, low: number, high: number) => Math.min(high, Math.max(
 export class Studio {
   private helper: Promise<string | null> | undefined;
 
-  constructor(private readonly config: AppConfig) {}
+  private readonly config: AppConfig;
+
+  constructor(config: AppConfig) {
+    this.config = config;
+  }
 
   /** Reads formats the image library can't, such as HEIC from an iPhone. */
   async decode(photo: Buffer): Promise<Buffer | null> {

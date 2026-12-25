@@ -1,8 +1,8 @@
 import { Router } from 'express';
 import multer from 'multer';
-import type { AppConfig } from '../config.js';
-import { badRequest } from '../middleware/error.js';
-import type { IntakeService } from '../services/intake.js';
+import type { AppConfig } from '../config.ts';
+import { badRequest } from '../middleware/error.ts';
+import type { IntakeService } from '../services/intake.ts';
 
 /** Some browsers don't know HEIC and send it without a type. */
 const looksLikeAPhoto = (file: Express.Multer.File) => file.mimetype.startsWith('image/') || /\.hei[cf]$/i.test(file.originalname);

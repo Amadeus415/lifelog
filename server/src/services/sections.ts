@@ -1,8 +1,8 @@
 import crypto from 'node:crypto';
-import type { DB } from '../db/database.js';
-import { nowIso, runInTransaction, slugify } from '../db/database.js';
-import { conflict, notFound } from '../middleware/error.js';
-import type { SectionDTO, SectionRefDTO } from '../types.js';
+import type { DB } from '../db/database.ts';
+import { nowIso, runInTransaction, slugify } from '../db/database.ts';
+import { conflict, notFound } from '../middleware/error.ts';
+import type { SectionDTO, SectionRefDTO } from '../types.ts';
 
 interface SectionRow {
   id: string;
@@ -17,7 +17,11 @@ interface SectionRow {
 }
 
 export class SectionService {
-  constructor(private readonly db: DB) {}
+  private readonly db: DB;
+
+  constructor(db: DB) {
+    this.db = db;
+  }
 
   list(): SectionDTO[] {
     const rows = this.db

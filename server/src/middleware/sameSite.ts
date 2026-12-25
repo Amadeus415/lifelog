@@ -1,5 +1,5 @@
 import type { NextFunction, Request, Response } from 'express';
-import { HttpError } from './error.js';
+import { HttpError } from './error.ts';
 
 /**
  * There is no login, so any page open in the same browser could otherwise change the catalogue.

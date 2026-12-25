@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import type { KitService } from '../services/kits.js';
+import type { KitService } from '../services/kits.ts';
 import {
   CreateKitSchema,
   KIT_TYPES,
@@ -7,7 +7,7 @@ import {
   UpdateKitSchema,
   UpsertKitItemsSchema,
   type KitType,
-} from '../types.js';
+} from '../types.ts';
 
 export function createKitsRouter(kits: KitService): Router {
   const router = Router();

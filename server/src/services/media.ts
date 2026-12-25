@@ -2,12 +2,12 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
-import type { AppConfig } from '../config.js';
-import type { DB } from '../db/database.js';
-import { nowIso } from '../db/database.js';
-import { badRequest, notFound } from '../middleware/error.js';
-import type { PhotoDTO, PhotoLook } from '../types.js';
-import type { PhotoEdit, Studio } from './studio.js';
+import type { AppConfig } from '../config.ts';
+import type { DB } from '../db/database.ts';
+import { nowIso } from '../db/database.ts';
+import { badRequest, notFound } from '../middleware/error.ts';
+import type { PhotoDTO, PhotoLook } from '../types.ts';
+import type { PhotoEdit, Studio } from './studio.ts';
 
 /** Left, top, right, bottom as fractions of a photo. */
 export type Bounds = [number, number, number, number];
@@ -47,11 +47,14 @@ export function mapPhotoRow(row: PhotoRow): PhotoDTO {
 }
 
 export class MediaService {
-  constructor(
-    private readonly db: DB,
-    private readonly config: AppConfig,
-    private readonly studio: Studio,
-  ) {
+  private readonly db: DB;
+  private readonly config: AppConfig;
+  private readonly studio: Studio;
+
+  constructor(db: DB, config: AppConfig, studio: Studio) {
+    this.db = db;
+    this.config = config;
+    this.studio = studio;
     fs.mkdirSync(this.config.displayDir, { recursive: true });
     fs.mkdirSync(this.config.thumbsDir, { recursive: true });
     fs.mkdirSync(this.config.originalsDir, { recursive: true });

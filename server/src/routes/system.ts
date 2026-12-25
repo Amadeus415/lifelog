@@ -1,9 +1,9 @@
 import { Router } from 'express';
-import type { DB } from '../db/database.js';
-import type { SeedManager } from '../db/seed.js';
-import type { ItemService } from '../services/items.js';
-import type { KitService } from '../services/kits.js';
-import type { SectionService } from '../services/sections.js';
+import type { DB } from '../db/database.ts';
+import type { SeedManager } from '../db/seed.ts';
+import type { ItemService } from '../services/items.ts';
+import type { KitService } from '../services/kits.ts';
+import type { SectionService } from '../services/sections.ts';
 
 export function createSystemRouter(
   db: DB,

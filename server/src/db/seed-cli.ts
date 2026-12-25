@@ -1,11 +1,11 @@
-import { createConfig } from '../config.js';
-import { openDatabase } from './database.js';
-import { SeedManager } from './seed.js';
-import { ItemService } from '../services/items.js';
-import { KitService } from '../services/kits.js';
-import { MediaService } from '../services/media.js';
-import { SectionService } from '../services/sections.js';
-import { Studio } from '../services/studio.js';
+import { createConfig } from '../config.ts';
+import { openDatabase } from './database.ts';
+import { SeedManager } from './seed.ts';
+import { ItemService } from '../services/items.ts';
+import { KitService } from '../services/kits.ts';
+import { MediaService } from '../services/media.ts';
+import { SectionService } from '../services/sections.ts';
+import { Studio } from '../services/studio.ts';
 
 async function main() {
   const config = createConfig();

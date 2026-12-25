@@ -1,10 +1,10 @@
-import type { ItemDTO, ItemStatus, PhotoDTO, Season } from '../types.js';
-import { SEASONS } from '../types.js';
-import { badRequest } from '../middleware/error.js';
-import type { Claude } from './claude.js';
-import type { ItemService } from './items.js';
-import type { Bounds, MediaService } from './media.js';
-import type { SectionService } from './sections.js';
+import type { ItemDTO, ItemStatus, PhotoDTO, Season } from '../types.ts';
+import { SEASONS } from '../types.ts';
+import { badRequest } from '../middleware/error.ts';
+import type { Claude } from './claude.ts';
+import type { ItemService } from './items.ts';
+import type { Bounds, MediaService } from './media.ts';
+import type { SectionService } from './sections.ts';
 
 /** What a new item is called until it has been looked at. */
 export const PLACEHOLDER_TITLE = 'New item';
@@ -37,12 +37,17 @@ export class IntakeService {
   private idle: Array<() => void> = [];
   private stopped = false;
 
-  constructor(
-    private readonly items: ItemService,
-    private readonly media: MediaService,
-    private readonly sections: SectionService,
-    private readonly claude: Claude,
-  ) {}
+  private readonly items: ItemService;
+  private readonly media: MediaService;
+  private readonly sections: SectionService;
+  private readonly claude: Claude;
+
+  constructor(items: ItemService, media: MediaService, sections: SectionService, claude: Claude) {
+    this.items = items;
+    this.media = media;
+    this.sections = sections;
+    this.claude = claude;
+  }
 
   /** One new item from these photos. */
   async add(photos: Array<{ buffer: Buffer; name: string }>, sectionIds: string[]): Promise<ItemDTO> {

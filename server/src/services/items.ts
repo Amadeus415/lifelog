@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
-import type { DB } from '../db/database.js';
-import { nowIso, runInTransaction } from '../db/database.js';
-import { badRequest, notFound } from '../middleware/error.js';
+import type { DB } from '../db/database.ts';
+import { nowIso, runInTransaction } from '../db/database.ts';
+import { badRequest, notFound } from '../middleware/error.ts';
 import type {
   IntakeState,
   ItemDTO,
@@ -12,9 +12,9 @@ import type {
   PhotoDTO,
   Season,
   SectionRefDTO,
-} from '../types.js';
-import { mapPhotoRow, MediaService, type PhotoRow } from './media.js';
-import { SectionService } from './sections.js';
+} from '../types.ts';
+import { mapPhotoRow, MediaService, type PhotoRow } from './media.ts';
+import { SectionService } from './sections.ts';
 
 interface ItemRow {
   id: string;
@@ -87,11 +87,15 @@ function parseTags(json: string): string[] {
 }
 
 export class ItemService {
-  constructor(
-    private readonly db: DB,
-    private readonly media: MediaService,
-    private readonly sections: SectionService,
-  ) {}
+  private readonly db: DB;
+  private readonly media: MediaService;
+  private readonly sections: SectionService;
+
+  constructor(db: DB, media: MediaService, sections: SectionService) {
+    this.db = db;
+    this.media = media;
+    this.sections = sections;
+  }
 
   list(query: ItemListQuery = {}): ItemListResponse {
     const allRows = this.db.prepare('SELECT * FROM items').all() as unknown as ItemRow[];

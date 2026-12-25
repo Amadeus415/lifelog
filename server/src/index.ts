@@ -1,6 +1,6 @@
 import os from 'node:os';
 import path from 'node:path';
-import { createApp } from './app.js';
+import { createApp } from './app.ts';
 
 function getLanIp(): string | null {
   const nets = os.networkInterfaces();

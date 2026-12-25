@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import sharp from 'sharp';
-import { createApp, type LifelogAppContext } from '../src/app.js';
+import { createApp, type LifelogAppContext } from '../src/app.ts';
 
 async function makePng(r: number, g: number, b: number): Promise<Buffer> {
   return sharp({

@@ -1,9 +1,9 @@
 import { z } from 'zod';
-import type { Claude } from './claude.js';
-import type { ItemService } from './items.js';
-import type { KitService } from './kits.js';
-import type { SectionService } from './sections.js';
-import type { WantService } from './wants.js';
+import type { Claude } from './claude.ts';
+import type { ItemService } from './items.ts';
+import type { KitService } from './kits.ts';
+import type { SectionService } from './sections.ts';
+import type { WantService } from './wants.ts';
 
 const Priority = z.enum(['essential', 'useful', 'nice']);
 
@@ -30,13 +30,19 @@ export interface ChatMessage {
 
 /** Answers questions about what someone owns, what goes together, and what's missing. */
 export class Advisor {
-  constructor(
-    private readonly claude: Claude,
-    private readonly items: ItemService,
-    private readonly sections: SectionService,
-    private readonly kits: KitService,
-    private readonly wants: WantService,
-  ) {}
+  private readonly claude: Claude;
+  private readonly items: ItemService;
+  private readonly sections: SectionService;
+  private readonly kits: KitService;
+  private readonly wants: WantService;
+
+  constructor(claude: Claude, items: ItemService, sections: SectionService, kits: KitService, wants: WantService) {
+    this.claude = claude;
+    this.items = items;
+    this.sections = sections;
+    this.kits = kits;
+    this.wants = wants;
+  }
 
   async answer(messages: ChatMessage[], onBlock: (block: AnswerBlock) => void, signal: AbortSignal): Promise<void> {
     const { system, idOf } = this.brief();

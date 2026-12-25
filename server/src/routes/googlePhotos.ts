@@ -1,10 +1,10 @@
 import { Router, type Request } from 'express';
 import { z } from 'zod';
-import type { GooglePhotosService } from '../services/googlePhotos.js';
-import type { IntakeService } from '../services/intake.js';
-import type { ItemService } from '../services/items.js';
-import type { MediaService } from '../services/media.js';
-import { SEASONS } from '../types.js';
+import type { GooglePhotosService } from '../services/googlePhotos.ts';
+import type { IntakeService } from '../services/intake.ts';
+import type { ItemService } from '../services/items.ts';
+import type { MediaService } from '../services/media.ts';
+import { SEASONS } from '../types.ts';
 
 const SaveConfigSchema = z.object({
   clientId: z.string().trim().min(1, 'Client ID is required').max(300),

@@ -1,11 +1,11 @@
 import crypto from 'node:crypto';
-import type { AppConfig } from '../config.js';
-import type { DB } from '../db/database.js';
-import { badRequest, HttpError, notFound } from '../middleware/error.js';
-import type { ItemDTO, PhotoDTO, Season } from '../types.js';
-import { PLACEHOLDER_TITLE } from './intake.js';
-import type { ItemService } from './items.js';
-import type { MediaService } from './media.js';
+import type { AppConfig } from '../config.ts';
+import type { DB } from '../db/database.ts';
+import { badRequest, HttpError, notFound } from '../middleware/error.ts';
+import type { ItemDTO, PhotoDTO, Season } from '../types.ts';
+import { PLACEHOLDER_TITLE } from './intake.ts';
+import type { ItemService } from './items.ts';
+import type { MediaService } from './media.ts';
 
 const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
@@ -150,12 +150,16 @@ export class GooglePhotosService {
   private readonly sessionMediaCache = new Map<string, SessionMediaCacheEntry>();
   private readonly fetchFn: typeof fetch;
 
-  constructor(
-    private readonly db: DB,
-    private readonly config: AppConfig,
-    private readonly media: MediaService,
-    private readonly items: ItemService,
-  ) {
+  private readonly db: DB;
+  private readonly config: AppConfig;
+  private readonly media: MediaService;
+  private readonly items: ItemService;
+
+  constructor(db: DB, config: AppConfig, media: MediaService, items: ItemService) {
+    this.db = db;
+    this.config = config;
+    this.media = media;
+    this.items = items;
     this.fetchFn = config.fetchImpl ?? globalThis.fetch;
   }
 
