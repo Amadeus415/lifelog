@@ -5,6 +5,7 @@ import { usePreferences } from '../../hooks/usePreferences';
 import { kitPath } from '../../hooks/useRouter';
 import { useUI } from '../../hooks/useUI';
 import type { Kit, KitType } from '../../types';
+import { haptic } from '../../utils/device';
 import { cx, plural, SEASON_LABELS } from '../../utils/format';
 import { follow } from '../layout/Rail';
 import { TopBar } from '../layout/TopBar';
@@ -169,7 +170,10 @@ function KitCard({ kit }: { kit: Kit }) {
         type="button"
         aria-pressed={kit.favorite}
         aria-label={kit.favorite ? `Remove ${kit.name} from favorites` : `Add ${kit.name} to favorites`}
-        onClick={() => void updateKit(kit.id, { favorite: !kit.favorite })}
+        onClick={() => {
+          haptic();
+          void updateKit(kit.id, { favorite: !kit.favorite });
+        }}
         className={cx(
           'absolute top-2 right-2 grid size-8 place-items-center rounded-full backdrop-blur-md transition active:scale-75 focus-visible:opacity-100',
           kit.favorite

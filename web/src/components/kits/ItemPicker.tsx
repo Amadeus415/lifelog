@@ -2,6 +2,7 @@ import { Check, Search } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useCatalogue } from '../../hooks/useCatalogue';
 import { usePreferences } from '../../hooks/usePreferences';
+import { haptic } from '../../utils/device';
 import { cx, plural } from '../../utils/format';
 import { matchesSearch } from '../../utils/filter';
 import { SectionIcon } from '../sections/SectionPills';
@@ -74,7 +75,10 @@ function Body({ kitId }: { kitId: string }) {
                 aria-checked={on}
                 aria-label={item.title}
                 disabled={!loaded}
-                onClick={() => void (on ? removeFromKit(kitId, item.id) : addToKit(kitId, [item.id]))}
+                onClick={() => {
+                  haptic();
+                  void (on ? removeFromKit(kitId, item.id) : addToKit(kitId, [item.id]));
+                }}
                 className="group/pick min-w-0 rounded-lg text-left"
               >
                 <span className={cx('relative block aspect-[3/4] overflow-hidden rounded-lg transition duration-150 group-active/pick:scale-[0.97]', on && 'ring-2 ring-accent ring-offset-2 ring-offset-card')}>

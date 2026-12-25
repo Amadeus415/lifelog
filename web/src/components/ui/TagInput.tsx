@@ -29,9 +29,9 @@ export function TagInput({ value, suggestions, onChange, onOpen }: TagInputProps
     <div>
       <div className="field flex flex-wrap items-center gap-1.5 !px-2 !py-1.5" onClick={(e) => e.target === e.currentTarget && document.getElementById(id)?.focus()}>
         {value.map((tag) => (
-          <span key={tag} className="inline-flex h-7 items-center gap-0.5 rounded-full bg-hover pr-1 pl-2.5">
+          <span key={tag} className="inline-flex h-9 items-center gap-0.5 rounded-full bg-hover pr-1 pl-3 lg:h-7 lg:pl-2.5">
             {onOpen ? (
-              <button type="button" title={`Show everything tagged ${tag}`} onClick={() => onOpen(tag)} className="hover:text-accent">
+              <button type="button" title={`Show everything tagged ${tag}`} onClick={() => onOpen(tag)} className="h-full hover:text-accent">
                 {tag}
               </button>
             ) : (
@@ -41,7 +41,7 @@ export function TagInput({ value, suggestions, onChange, onOpen }: TagInputProps
               type="button"
               aria-label={`Remove tag ${tag}`}
               onClick={() => onChange(value.filter((t) => t !== tag))}
-              className="grid size-5 place-items-center rounded-full text-ink-3 hover:bg-hover hover:text-ink"
+              className="grid h-9 w-8 place-items-center lg:size-5 rounded-full text-ink-3 hover:bg-hover hover:text-ink"
             >
               <X className="size-3" strokeWidth={2.4} />
             </button>
@@ -54,7 +54,7 @@ export function TagInput({ value, suggestions, onChange, onOpen }: TagInputProps
           placeholder={value.length ? 'Add another' : 'Add a tag'}
           autoCapitalize="none"
           enterKeyHint="done"
-          className="h-7 min-w-24 flex-1 bg-transparent px-1"
+          className="h-9 min-w-24 lg:h-7 flex-1 bg-transparent px-1"
           onChange={(e) => (e.target.value.endsWith(',') ? add(e.target.value.slice(0, -1)) : setText(e.target.value))}
           onBlur={() => add(text)}
           onKeyDown={(e) => {
@@ -76,7 +76,7 @@ export function TagInput({ value, suggestions, onChange, onOpen }: TagInputProps
               // Keep focus in the input so its blur doesn't also add what was half-typed.
               onPointerDown={(e) => e.preventDefault()}
               onClick={() => add(tag)}
-              className="inline-flex h-7 items-center gap-1 rounded-full border border-dashed border-line-strong px-2 text-[0.8125rem] text-ink-3 transition hover:border-accent hover:text-accent"
+              className="inline-flex h-9 items-center gap-1 rounded-full border border-dashed border-line-strong px-3 lg:h-7 lg:px-2 text-[0.8125rem] text-ink-3 transition hover:border-accent hover:text-accent"
             >
               <Plus className="size-3" /> {tag}
             </button>

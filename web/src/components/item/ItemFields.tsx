@@ -81,7 +81,7 @@ function WeightInput({ grams, onChange }: { grams: number | null; onChange: (gra
           onClick={toggleUnit}
           title="Switch units"
           aria-label={`Unit: ${unit}. Switch units`}
-          className="grid h-7 min-w-9 place-items-center rounded-md bg-hover text-xs font-medium text-ink-2 hover:text-ink"
+          className="grid h-9 min-w-11 lg:h-7 lg:min-w-9 place-items-center rounded-md bg-hover text-xs font-medium text-ink-2 hover:text-ink"
         >
           {unit}
         </button>

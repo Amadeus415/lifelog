@@ -5,6 +5,7 @@ import { usePreferences } from '../../hooks/usePreferences';
 import { goBack, navigate, sectionPath } from '../../hooks/useRouter';
 import { useUI } from '../../hooks/useUI';
 import type { Kit, KitEntry } from '../../types';
+import { haptic } from '../../utils/device';
 import { cx, plural, SEASON_LABELS } from '../../utils/format';
 import { weighKit } from '../../utils/kits';
 import { Button, IconButton } from '../ui/Button';
@@ -23,8 +24,13 @@ export function KitDetail({ id }: { id: string }) {
   useEffect(() => {
     void loadKit(id);
     const onVisible = () => document.visibilityState === 'visible' && void loadKit(id);
+    const onPull = () => void loadKit(id);
     document.addEventListener('visibilitychange', onVisible);
-    return () => document.removeEventListener('visibilitychange', onVisible);
+    window.addEventListener('lifelog:refresh', onPull);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('lifelog:refresh', onPull);
+    };
     // loadKit changes identity when sections change; the kit itself hasn't.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
@@ -64,12 +70,16 @@ export function KitDetail({ id }: { id: string }) {
             <ArrowLeft className="size-[1.1rem]" strokeWidth={1.9} /> Outfits & kits
           </button>
           <span className="ml-auto" />
+          <IconButton icon={Plus} label="Add items" className="lg:hidden" onClick={addItems} />
           <IconButton
             icon={Heart}
             label={kit.favorite ? 'Remove from favorites' : 'Add to favorites'}
             aria-pressed={kit.favorite}
             className={kit.favorite ? '[&_svg]:fill-accent [&_svg]:text-accent' : ''}
-            onClick={() => void updateKit(id, { favorite: !kit.favorite })}
+            onClick={() => {
+              haptic();
+              void updateKit(id, { favorite: !kit.favorite });
+            }}
           />
           <Menu trigger={(props) => <IconButton icon={Ellipsis} label="More" {...props} />}>
             <MenuItem icon={Pencil} onSelect={() => openDialog({ type: 'kit-form', kit })}>
@@ -91,7 +101,7 @@ export function KitDetail({ id }: { id: string }) {
           <h1 className="title text-[2rem] lg:text-[2.75rem]">{kit.name}</h1>
           <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-ink-3">
             {kit.section && (
-              <button type="button" onClick={() => navigate(sectionPath(kit.section!.slug))} className="inline-flex items-center gap-1.5 font-medium text-ink-2 hover:text-ink">
+              <button type="button" onClick={() => navigate(sectionPath(kit.section!.slug))} className="tap inline-flex items-center gap-1.5 font-medium text-ink-2 hover:text-ink">
                 <span className="size-1.5 rounded-full" style={{ background: kit.section.color }} /> {kit.section.name}
               </button>
             )}
@@ -131,7 +141,7 @@ export function KitDetail({ id }: { id: string }) {
                 { value: 'checklist', label: 'Checklist' },
               ]}
             />
-            <div className="grid items-start gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(380px,460px)]">
+            <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(380px,460px)]">
               <div className={cx('lg:sticky lg:top-24', view !== 'look' && 'max-lg:hidden')}>
                 <Lookbook entries={entries} onAdd={addItems} />
               </div>
@@ -204,7 +214,7 @@ function Checklist({ kit, entries, onReset }: { kit: Kit; entries: KitEntry[]; o
           <h2 className="text-base font-semibold tabular-nums">
             {done ? (kit.type === 'kit' ? 'All packed' : 'Ready to go') : `${weight.packedCount} of ${weight.totalItemCount} ${word}`}
           </h2>
-          <Button variant="ghost" icon={RotateCcw} disabled={!weight.packedCount} className="-mr-3 !h-8 !px-3" onClick={onReset}>
+          <Button variant="ghost" icon={RotateCcw} disabled={!weight.packedCount} className="-mr-3 !px-3 lg:!h-8" onClick={onReset}>
             Reset checklist
           </Button>
         </div>
@@ -260,7 +270,10 @@ function Row({ kitId, kitType, entry }: { kitId: string; kitType: Kit['type']; e
         role="checkbox"
         aria-checked={packed}
         aria-label={`${item.title} packed`}
-        onClick={() => update({ packed: !packed })}
+        onClick={() => {
+          haptic();
+          update({ packed: !packed });
+        }}
         className="grid size-11 shrink-0 place-items-center rounded-full transition active:scale-85"
       >
         <span className={cx('grid size-6 place-items-center rounded-full border-2 transition duration-200', packed ? 'border-accent bg-accent text-on-accent' : 'border-line-strong text-transparent hover:border-accent')}>
@@ -284,17 +297,17 @@ function Row({ kitId, kitType, entry }: { kitId: string; kitType: Kit['type']; e
             aria-label={`Remove ${item.title}`}
             title="Remove"
             onClick={() => void remove()}
-            className="-mt-1 -mr-1 grid size-7 shrink-0 place-items-center rounded-full text-ink-3 transition hover:bg-hover hover:text-ink focus-visible:opacity-100 mouse:opacity-0 mouse:group-hover/row:opacity-100"
+            className="-mt-2.5 -mr-2 grid size-10 shrink-0 lg:-mt-1 lg:-mr-1 lg:size-7 place-items-center rounded-full text-ink-3 transition hover:bg-hover hover:text-ink focus-visible:opacity-100 mouse:opacity-0 mouse:group-hover/row:opacity-100"
           >
             <X className="size-3.5" />
           </button>
         </div>
         <NoteInput key={note} note={note} title={item.title} onSave={(next) => update({ note: next })} />
         {kitType === 'kit' && (
-          <div className="mt-1.5 flex items-center gap-2">
+          <div className="mt-1.5 flex flex-wrap items-center gap-2">
             <Segmented
               label={`How you carry ${item.title}`}
-              className="scale-90 origin-left -mr-3"
+              className="lg:-mr-3 lg:origin-left lg:scale-90"
               value={worn ? 'worn' : 'pack'}
               onChange={(v) => update({ worn: v === 'worn' })}
               options={[
@@ -341,7 +354,7 @@ function NoteInput({ note, title, onSave }: { note: string; title: string; onSav
       onKeyDown={(e) => {
         if (e.key === 'Enter') e.currentTarget.blur();
       }}
-      className="-ml-1.5 h-7 w-full rounded-md bg-transparent px-1.5 text-[0.8125rem] text-ink-2 transition hover:bg-hover focus:bg-hover"
+      className="-ml-1.5 h-9 w-full lg:h-7 rounded-md bg-transparent px-1.5 text-[0.8125rem] text-ink-2 transition hover:bg-hover focus:bg-hover"
     />
   );
 }

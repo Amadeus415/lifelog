@@ -1,9 +1,10 @@
 import { ChevronLeft, ChevronRight, Heart, ImagePlus, LoaderCircle, RotateCw, SlidersHorizontal, Star, Trash2, Undo2, WandSparkles } from 'lucide-react';
-import { useCallback, useEffect, useImperativeHandle, useRef, useState, type ComponentProps, type Ref } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useRef, useState, type ComponentProps, type Ref, type TouchEvent } from 'react';
 import { useCatalogue } from '../../hooks/useCatalogue';
 import { useUI } from '../../hooks/useUI';
 import type { Item, Photo as PhotoType } from '../../types';
 import { ACCEPTED_PHOTOS, usablePhotos } from '../../utils/photos';
+import { haptic } from '../../utils/device';
 import { cx } from '../../utils/format';
 import { sectionIcon } from '../../utils/sections';
 import { GooglePhotosIcon } from '../google/GooglePhotosIcon';
@@ -20,11 +21,13 @@ interface PhotoStageProps {
   item: Item;
   ref: Ref<StageHandle>;
   onStep: (by: -1 | 1) => void;
+  /** Straight to the next item, whatever photo is showing. */
+  onStepItem: (by: -1 | 1) => void;
   canStep: { back: boolean; forward: boolean };
 }
 
 /** Swipe on touch, arrows on a laptop, double-tap to favorite. */
-export function PhotoStage({ item, ref, onStep, canStep }: PhotoStageProps) {
+export function PhotoStage({ item, ref, onStep, onStepItem, canStep }: PhotoStageProps) {
   const { addPhotos, removePhoto, restylePhoto, updateItem } = useCatalogue();
   const { confirm, toast, openDialog } = useUI();
   const strip = useRef<HTMLDivElement>(null);
@@ -70,6 +73,58 @@ export function PhotoStage({ item, ref, onStep, canStep }: PhotoStageProps) {
     requestAnimationFrame(() => show(first));
   };
 
+  const favorite = () => {
+    setBurst((n) => n + 1);
+    haptic();
+    if (!item.favorite) void updateItem(item.id, { favorite: true });
+  };
+
+  // Swiping past the first or last photo carries on to the next item. The far left is iOS's Back gesture.
+  // Also handles touch double-tap to favorite, since iOS WebKit doesn't reliably fire dblclick on divs.
+  const touch = useRef<{ x: number; y: number; first: boolean; last: boolean } | null>(null);
+  const lastTap = useRef<{ x: number; y: number; at: number } | null>(null);
+  const touchFavoritedAt = useRef(0);
+  const onTouchStart = (event: TouchEvent<HTMLDivElement>) => {
+    if ((event.target as HTMLElement).closest('button, [role=menu]')) {
+      touch.current = null;
+      return;
+    }
+    const { clientX: x, clientY: y } = event.touches[0]!;
+    const el = strip.current;
+    const left = el?.scrollLeft ?? 0;
+    touch.current =
+      event.touches.length > 1 || x < 32 ? null : { x, y, first: left < 2, last: !el || left > el.scrollWidth - el.clientWidth - 2 };
+  };
+  const onTouchEnd = (event: TouchEvent<HTMLDivElement>) => {
+    const from = touch.current;
+    touch.current = null;
+    if (!from) return;
+    const end = event.changedTouches[0]!;
+    const dx = end.clientX - from.x;
+    const dy = end.clientY - from.y;
+    if (Math.abs(dx) < 14 && Math.abs(dy) < 14 && photos.length) {
+      const now = event.timeStamp;
+      const prev = lastTap.current;
+      if (prev && now - prev.at < 320 && Math.hypot(end.clientX - prev.x, end.clientY - prev.y) < 44) {
+        lastTap.current = null;
+        touchFavoritedAt.current = Date.now();
+        favorite();
+      } else {
+        lastTap.current = { x: end.clientX, y: end.clientY, at: now };
+      }
+      return;
+    }
+    if (Math.abs(dx) < 60 || Math.abs(dx) < 2 * Math.abs(dy)) return;
+    if (dx > 0 && from.first && canStep.back) {
+      haptic();
+      onStepItem(-1);
+    }
+    if (dx < 0 && from.last && canStep.forward) {
+      haptic();
+      onStepItem(1);
+    }
+  };
+
   const openPicker = () => picker.current?.click();
   const openGooglePhotos = () => {
     const first = photos.length;
@@ -111,7 +166,7 @@ export function PhotoStage({ item, ref, onStep, canStep }: PhotoStageProps) {
   const isCover = photo?.id === item.primaryPhotoId;
 
   return (
-    <div className="group/stage relative h-full overflow-hidden bg-stage">
+    <div className="group/stage relative h-full overflow-hidden bg-stage" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd} onTouchCancel={() => (touch.current = null)}>
       {photos.length ? (
         <div
           ref={strip}
@@ -123,8 +178,8 @@ export function PhotoStage({ item, ref, onStep, canStep }: PhotoStageProps) {
             if (Math.abs(nearest - Math.round(nearest)) < 0.2) setIndex(Math.round(nearest));
           }}
           onDoubleClick={() => {
-            setBurst((n) => n + 1);
-            if (!item.favorite) void updateItem(item.id, { favorite: true });
+            if (Date.now() - touchFavoritedAt.current < 400) return;
+            favorite();
           }}
         >
           {photos.map((p, i) => (

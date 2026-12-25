@@ -5,6 +5,7 @@ import { usePreferences } from '../../hooks/usePreferences';
 import { goBack, kitPath, navigate, setParams, useLocation } from '../../hooks/useRouter';
 import { useUI } from '../../hooks/useUI';
 import type { Item, ItemPatch } from '../../types';
+import { haptic } from '../../utils/device';
 import { cx, formatDate, SEASON_LABELS } from '../../utils/format';
 import { STATUS_OPTIONS } from '../catalogue/FilterBar';
 import { SectionPills } from '../sections/SectionPills';
@@ -126,7 +127,10 @@ function Content({ item, dirty, onDirty }: { item: Item; dirty: boolean; onDirty
         aria-pressed={item.favorite}
         aria-label={item.favorite ? 'Remove from favorites' : 'Add to favorites'}
         title={item.favorite ? 'Remove from favorites' : 'Add to favorites'}
-        onClick={() => void updateItem(item.id, { favorite: !item.favorite })}
+        onClick={() => {
+          haptic();
+          void updateItem(item.id, { favorite: !item.favorite });
+        }}
         className={cx(
           'grid size-10 place-items-center rounded-full transition duration-150 active:scale-75 lg:size-9',
           glass ? 'bg-white/80 text-[#13343b] shadow-sm backdrop-blur-md dark:bg-black/55 dark:text-white' : 'text-ink-2 hover:bg-hover',
@@ -160,7 +164,7 @@ function Content({ item, dirty, onDirty }: { item: Item; dirty: boolean; onDirty
   return (
     <div className="flex min-h-0 flex-1 flex-col max-lg:overflow-y-auto max-lg:overscroll-contain lg:grid lg:grid-cols-[minmax(0,1fr)_440px] lg:grid-rows-[minmax(0,1fr)]">
       <div className="relative shrink-0 max-lg:aspect-[3/4] max-lg:max-h-[68dvh] max-lg:w-full lg:min-h-0">
-        <PhotoStage key={item.id} ref={stage} item={item} onStep={step} canStep={canStep} />
+        <PhotoStage key={item.id} ref={stage} item={item} onStep={step} onStepItem={stepItem} canStep={canStep} />
         <div className="absolute inset-x-3 top-[max(0.75rem,env(safe-area-inset-top))] flex gap-1.5 lg:hidden">
           <CloseButton glass />
           {controls(true)}
@@ -172,7 +176,7 @@ function Content({ item, dirty, onDirty }: { item: Item; dirty: boolean; onDirty
           {controls(false)}
           <CloseButton />
         </div>
-        <div className="min-h-0 flex-1 px-5 pt-5 pb-8 lg:overflow-y-auto lg:px-7 lg:pt-2">
+        <div className="min-h-0 flex-1 px-5 pt-5 pb-[max(2rem,calc(env(safe-area-inset-bottom)+1rem))] lg:overflow-y-auto lg:px-7 lg:pt-2 lg:pb-8">
           {editing ? (
             <Editor
               item={item}

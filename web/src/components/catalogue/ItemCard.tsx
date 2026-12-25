@@ -1,6 +1,7 @@
 import { Check, Heart } from 'lucide-react';
 import { memo, useRef } from 'react';
 import type { Item, SectionRef } from '../../types';
+import { haptic } from '../../utils/device';
 import { cx, STATUS_LABELS } from '../../utils/format';
 import { ItemThumb } from '../ui/Photo';
 
@@ -23,8 +24,13 @@ export const ItemCard = memo(function ItemCard({
   item, wall, weight, selecting, selected, onOpen, onSelect, onFavorite, onSection,
 }: ItemCardProps) {
   const press = useRef<number | undefined>(undefined);
+  const pressOrigin = useRef<{ x: number; y: number } | null>(null);
   const longPressed = useRef(false);
-  const cancelPress = () => window.clearTimeout(press.current);
+  const cancelPress = () => {
+    window.clearTimeout(press.current);
+    press.current = undefined;
+    pressOrigin.current = null;
+  };
 
   const working = item.intake === 'working';
   const facts = [item.brand, weight, item.size].filter(Boolean);
@@ -37,7 +43,7 @@ export const ItemCard = memo(function ItemCard({
           type="button"
           aria-label={selecting ? `Select ${item.title}` : `Open ${item.title}`}
           aria-pressed={selecting ? selected : undefined}
-          className="absolute inset-0 focus-visible:-outline-offset-3 [-webkit-touch-callout:none]"
+          className="absolute inset-0 select-none focus-visible:-outline-offset-3 [-webkit-touch-callout:none]"
           onClick={() => {
             if (longPressed.current) longPressed.current = false;
             else if (selecting) onSelect(item.id);
@@ -47,11 +53,16 @@ export const ItemCard = memo(function ItemCard({
           onPointerDown={(event) => {
             longPressed.current = false;
             if (event.pointerType !== 'touch' || selecting) return;
+            pressOrigin.current = { x: event.clientX, y: event.clientY };
             press.current = window.setTimeout(() => {
               longPressed.current = true;
-              navigator.vibrate?.(10);
+              haptic();
               onSelect(item.id);
             }, LONG_PRESS_MS);
+          }}
+          onPointerMove={(event) => {
+            const origin = pressOrigin.current;
+            if (origin && Math.hypot(event.clientX - origin.x, event.clientY - origin.y) > 10) cancelPress();
           }}
           onPointerUp={cancelPress}
           onPointerCancel={cancelPress}
@@ -102,7 +113,10 @@ export const ItemCard = memo(function ItemCard({
             type="button"
             aria-pressed={item.favorite}
             aria-label={item.favorite ? `Remove ${item.title} from favorites` : `Add ${item.title} to favorites`}
-            onClick={() => onFavorite(item)}
+            onClick={() => {
+              haptic();
+              onFavorite(item);
+            }}
             className={cx(
               'absolute top-0 right-0 grid size-11 place-items-center transition duration-150 active:scale-75',
               !item.favorite && (wall ? 'max-lg:hidden' : ''),
