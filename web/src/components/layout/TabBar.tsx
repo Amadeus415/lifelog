@@ -1,6 +1,7 @@
 import { Ellipsis, Layers, LayoutGrid, Lightbulb, Plus, type LucideIcon } from 'lucide-react';
 import { useLocation } from '../../hooks/useRouter';
 import { useUI } from '../../hooks/useUI';
+import { haptic } from '../../utils/device';
 import { cx } from '../../utils/format';
 import { follow } from './Rail';
 
@@ -11,14 +12,17 @@ export function TabBar({ onAdd }: { onAdd: () => void }) {
   return (
     <nav
       aria-label="Main"
-      className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 items-center border-t bg-canvas/80 px-1 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] backdrop-blur-2xl lg:hidden"
+      className="fixed inset-x-0 bottom-0 z-30 grid typing:hidden grid-cols-5 items-center border-t bg-canvas/80 px-1 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] backdrop-blur-2xl lg:hidden"
     >
       <Tab to="/" icon={LayoutGrid} label="Catalogue" active={path === '/'} />
       <Tab to="/outfits" icon={Layers} label="Outfits" active={path.startsWith('/outfits')} />
       <button
         type="button"
         aria-label="Add items"
-        onClick={onAdd}
+        onClick={() => {
+          haptic();
+          onAdd();
+        }}
         className="mx-auto -mt-5 grid size-14 place-items-center rounded-full bg-accent text-on-accent shadow-[0_6px_18px_-4px_var(--accent)] ring-4 ring-canvas transition duration-150 active:scale-90"
       >
         <Plus className="size-7" strokeWidth={2} />

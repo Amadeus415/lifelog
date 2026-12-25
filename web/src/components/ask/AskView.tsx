@@ -137,7 +137,7 @@ function Composer({ disabled, answering, followUp, onSend }: { disabled: boolean
   return (
     <div
       className={cx(
-        'pointer-events-none fixed inset-x-0 bottom-[calc(3.75rem+max(0.25rem,env(safe-area-inset-bottom)))] z-20 bg-gradient-to-t from-canvas from-60% to-transparent px-4 pt-8 pb-3 lg:bottom-0 lg:px-10 lg:pb-6',
+        'pointer-events-none fixed inset-x-0 bottom-[calc(3.75rem+max(0.25rem,env(safe-area-inset-bottom)))] z-20 bg-gradient-to-t from-canvas typing:bottom-(--keyboard) from-60% to-transparent px-4 pt-8 pb-3 lg:bottom-0 lg:px-10 lg:pb-6',
         railCollapsed ? 'lg:left-[68px]' : 'lg:left-[248px]',
       )}
     >

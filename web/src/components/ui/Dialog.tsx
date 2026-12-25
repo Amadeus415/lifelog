@@ -85,11 +85,11 @@ export function Dialog({ label, onClose, canClose, variant = 'sheet', className 
       <div
         data-closing={closing ? '' : undefined}
         className={cx(
-          'fixed inset-0 z-50 flex justify-center',
+          'fixed inset-0 bottom-(--keyboard) z-50 flex justify-center',
           variant === 'top' ? 'items-start lg:pt-[14vh]' : 'items-end lg:items-center',
         )}
       >
-        <div className="scrim absolute inset-0 bg-scrim" onClick={() => void dismiss()} />
+        <div className="scrim fixed inset-0 bg-scrim" onClick={() => void dismiss()} />
         <div
           ref={panel}
           role="dialog"
@@ -98,9 +98,9 @@ export function Dialog({ label, onClose, canClose, variant = 'sheet', className 
           tabIndex={-1}
           className={cx(
             'relative flex w-full flex-col overflow-hidden bg-card shadow-float outline-none lg:rounded-2xl lg:border lg:max-w-[94vw]',
-            variant === 'sheet' && 'panel max-h-[92dvh] rounded-t-3xl lg:max-h-[88vh]',
-            variant === 'full' && 'panel-full h-dvh',
-            variant === 'top' && 'panel-full pt-safe h-dvh lg:h-auto lg:max-h-[64vh] lg:pt-0',
+            variant === 'sheet' && 'panel max-h-[min(92dvh,100%)] rounded-t-3xl lg:max-h-[88vh]',
+            variant === 'full' && 'panel-full h-full',
+            variant === 'top' && 'panel-full pt-safe h-full lg:h-auto lg:max-h-[64vh] lg:pt-0',
             className,
           )}
         >
@@ -129,5 +129,5 @@ export const DialogBody = ({ children, className }: { children: ReactNode; class
 );
 
 export const DialogFooter = ({ children }: { children: ReactNode }) => (
-  <footer className="pb-safe flex shrink-0 items-center justify-end gap-2 border-t px-5 pt-3 lg:pb-3">{children}</footer>
+  <footer className="pb-safe typing:pb-3 flex shrink-0 items-center justify-end gap-2 border-t px-5 pt-3 lg:pb-3">{children}</footer>
 );

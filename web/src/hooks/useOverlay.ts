@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { notifyOverlay } from '../utils/device';
 
 /** Open overlays, oldest first. Only the top one hears the keyboard. */
 const stack: symbol[] = [];
@@ -65,10 +66,16 @@ let locks = 0;
 export function useScrollLock() {
   useEffect(() => {
     locks += 1;
-    document.documentElement.dataset.locked = '';
+    if (locks === 1) {
+      document.documentElement.dataset.locked = '';
+      notifyOverlay(true);
+    }
     return () => {
       locks -= 1;
-      if (!locks) delete document.documentElement.dataset.locked;
+      if (!locks) {
+        delete document.documentElement.dataset.locked;
+        notifyOverlay(false);
+      }
     };
   }, []);
 }

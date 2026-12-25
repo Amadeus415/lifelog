@@ -3,10 +3,19 @@
 
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 /* True for a mouse or trackpad; hover-only controls stay visible on touch. */
+/* A phone's keyboard is up. See utils/device.ts. */
+@custom-variant typing {
+  @media (max-width: 1023px) {
+    html[data-typing] & {
+      @slot;
+    }
+  }
+}
 @custom-variant mouse (@media (hover: hover) and (pointer: fine));
 
 :root {
   color-scheme: light;
+  --keyboard: 0px;
   --canvas: #fcfaf6;
   --rail: #f3f3ee;
   --card: #ffffff;
@@ -144,6 +153,16 @@
   scrollbar-width: none;
   &::-webkit-scrollbar {
     display: none;
+  }
+}
+
+/* Easier to hit than it looks. */
+@utility tap {
+  position: relative;
+  &::after {
+    content: '';
+    position: absolute;
+    inset: -0.5rem;
   }
 }
 

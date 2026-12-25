@@ -4,7 +4,10 @@ import { App } from './App';
 import { CatalogueProvider } from './hooks/useCatalogue';
 import { PreferencesProvider } from './hooks/usePreferences';
 import { UIProvider } from './hooks/useUI';
+import { watchKeyboard } from './utils/device';
 import './index.css';
+
+watchKeyboard();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

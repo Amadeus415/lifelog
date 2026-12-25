@@ -7,6 +7,7 @@ import { connectGooglePhotos, deleteSavedGooglePhotosAlbum, disconnectGooglePhot
 import { usePreferences } from '../hooks/usePreferences';
 import { navigate } from '../hooks/useRouter';
 import { useUI } from '../hooks/useUI';
+import { changeServer, inApp } from '../utils/device';
 import { plural } from '../utils/format';
 import { useClearSamples } from './catalogue/SampleNote';
 import { GooglePhotosIcon } from './google/GooglePhotosIcon';
@@ -90,6 +91,11 @@ function Body() {
             Manage
           </Button>
         </Row>
+        {inApp && (
+          <Row title="Server" detail="The computer Lifelog runs on.">
+            <Button onClick={changeServer}>Change</Button>
+          </Row>
+        )}
         <AiSettings />
         <GooglePhotosSettings />
         <Row
