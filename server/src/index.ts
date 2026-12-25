@@ -1,6 +1,7 @@
 import os from 'node:os';
 import path from 'node:path';
 import { createApp } from './app.ts';
+import { announce } from './services/bonjour.ts';
 
 function getLanIp(): string | null {
   const nets = os.networkInterfaces();
@@ -24,7 +25,9 @@ async function main() {
   const ctx = createApp();
   await ctx.ready;
 
+  let stopAnnouncing = () => {};
   const server = ctx.app.listen(ctx.config.port, ctx.config.host, () => {
+    stopAnnouncing = announce(ctx.config.port, ctx.config.host);
     const lanIp = getLanIp();
     console.log('');
     console.log(`  Lifelog API listening on http://localhost:${ctx.config.port}/api/v1`);
@@ -36,6 +39,7 @@ async function main() {
   });
 
   const shutdown = () => {
+    stopAnnouncing();
     server.close(() => {
       ctx.close();
       process.exit(0);
