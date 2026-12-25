@@ -18,6 +18,7 @@ A photo-first personal catalogue for your wardrobe and outdoor gear — built fo
 lifelog/
 ├── server/          # Node 24 + Express 5 + built-in node:sqlite + sharp + Zod REST API (/api/v1)
 ├── web/             # React 19 + TypeScript + Vite + Tailwind CSS v4 (desktop + mobile PWA)
+├── ios/             # Native SwiftUI/WKWebView iPhone & iPad app (Bonjour discovery, offline cache, haptics)
 ├── data/            # Local SQLite database, photos and optional .env (gitignored)
 └── API.md           # Full REST API v1 specification
 ```
@@ -53,7 +54,13 @@ npm start
 
 ### Opening on Your Phone
 
-Both the dev server (`:5173`) and production server (`:3001`) bind to `0.0.0.0`. On startup, the server prints your local network URL (for example `http://192.168.1.42:3001` or `:5173` in dev). Open that URL in Safari/Chrome on your phone on the same Wi-Fi network, and optionally tap **Add to Home Screen** for a native app feel.
+Lifelog works on your iPhone in two ways:
+
+1. **Instant Web App (Add to Home Screen):** Both the dev server (`:5173`) and production server (`:3001`) bind to `0.0.0.0`. On startup, the server prints your local network URL (for example `http://192.168.1.42:3001`). Open that URL in Safari on your phone on the same Wi-Fi network, then tap **Share → Add to Home Screen**.
+2. **Native iOS App (`ios/`):** Adds automatic local-network discovery (Bonjour), an on-device offline cache of your catalogue and photos, offline photo capture that uploads automatically when you're back on Wi-Fi, native haptics, pull-to-refresh, and native backup sharing.
+   - **Direct install from Xcode (free Apple ID):** Open `ios/Lifelog.xcodeproj` in Xcode, pick your Apple ID under **Signing & Capabilities → Team** (and change the Bundle Identifier if needed), plug in your iPhone, and press **Run (⌘R)**. On your iPhone, trust the developer profile under **Settings → General → VPN & Device Management**.
+   - **TestFlight (Apple Developer Program):** Open `ios/Lifelog.xcodeproj`, select your Developer Team, choose **Any iOS Device (arm64)**, and run **Product → Archive → Distribute App → TestFlight & App Store**.
+   - **Sideloading (SideStore / AltStore / Sideloadly):** Run `ios/build-ipa.sh` to create an unsigned `ios/build/Lifelog.ipa`, then sign and install it with your preferred sideloader.
 
 ### Security
 
