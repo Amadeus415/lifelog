@@ -7,6 +7,7 @@ A photo-first personal catalogue for your wardrobe and outdoor gear — built fo
 - **Photograph It and You're Done**: Take a photo, drop in a batch, paste, or import from Google Photos. There's no form. Items appear straight away and finish themselves in the background. Lay several things out in one photo and each becomes its own item.
 - **Clean Photos**: The background is removed, exposure and white balance are corrected, and everything lands on the same backdrop. This runs on your Mac. The original is always kept, and one tap brings it back.
 - **Tagged for You**: Claude names each item and fills in brand, color, tags and sections. It only fills blanks, so it never overwrites what you typed.
+- **Fits**: Log a photo of what you wore. When you want a second opinion, Claude says how each piece fits, what to change, and what's worth getting. Your height, sizes and preferences go in **About you**, and past fits shape later advice.
 - **Ask**: Ask what you're missing, what to pack, or what to wear. Answers are built from what you own. Save a suggested outfit or kit, and collect real gaps in a list of things to get.
 - **Many-to-Many Sections**: Every item can live in as many sections as it belongs to — e.g., a UPF sun hoodie in **Hiking + Fishing + Backpacking**, or a headlamp in **Hiking + Backpacking + Camping + Hunting**. Filter by a single section or intersect multiple sections (`Match All`) to spot crossover gear.
 - **Outfits & Gear Kits**: Pull together **Work** and **Going Out / Party** outfits on a visual lookbook canvas, or build **Backpacking** and **Hunting** kits with automatic base pack weight vs. worn weight totals and an interactive packing checklist.
@@ -79,6 +80,8 @@ To use an account other than your default one, create `data/.env` and point it a
 ```bash
 CLAUDE_CONFIG_DIR=/Users/you/.claude-personal
 ```
+
+Photos of you stay on your computer until you press **Get feedback** on one. That sends the photo along with its note, your catalogue and what you wrote in **About you**. Later questions in Ask use the written feedback, not the photo.
 
 Without Claude, photos are still cleaned up; you name and tag items yourself.
 
