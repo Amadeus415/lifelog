@@ -1,9 +1,9 @@
-import { Heart, Layers, LayoutGrid, Lightbulb, Moon, PanelLeft, Plus, Search, Settings2, Shapes, Sun, type LucideIcon } from 'lucide-react';
+import { Heart, Layers, LayoutGrid, Lightbulb, Moon, PanelLeft, PersonStanding, Plus, Search, Settings2, Shapes, Sun, type LucideIcon } from 'lucide-react';
 import type { MouseEvent, ReactNode } from 'react';
 import { useCatalogue } from '../../hooks/useCatalogue';
 import { usePreferences } from '../../hooks/usePreferences';
 import { navigate, sectionPath, useLocation } from '../../hooks/useRouter';
-import { useUI } from '../../hooks/useUI';
+import { addDialog, onFits, useUI } from '../../hooks/useUI';
 import { readFilters } from '../../utils/filter';
 import { cx } from '../../utils/format';
 import { sectionIcon } from '../../utils/sections';
@@ -17,12 +17,14 @@ export const PALETTE_KEYS = isMac ? '⌘K' : 'Ctrl K';
 /** Laptop navigation. */
 export function Rail() {
   const { path, params } = useLocation();
-  const { items, sections, kits, wants } = useCatalogue();
+  const { items, sections, kits, wants, fits } = useCatalogue();
   const { railCollapsed: collapsed, theme, unit, set, toggleTheme, toggleUnit } = usePreferences();
   const { openDialog } = useUI();
 
   const activeSections = path === '/' ? readFilters(params).sections : [];
   const current = items.filter((i) => i.status !== 'archived');
+
+  const add = onFits(path) ? 'Add a fit' : 'Add items';
 
   return (
     <nav
@@ -48,13 +50,13 @@ export function Rail() {
       <div className="space-y-2 px-3">
         <button
           type="button"
-          title="Add items (N)"
-          aria-label="Add items"
-          onClick={() => openDialog({ type: 'add' })}
+          title={`${add} (N)`}
+          aria-label={add}
+          onClick={() => openDialog(addDialog(path))}
           className="flex h-10 w-full items-center justify-center gap-2 rounded-full bg-accent font-medium text-on-accent transition duration-150 hover:bg-accent-strong active:scale-[0.98]"
         >
           <Plus className="size-[1.1rem]" strokeWidth={2.2} />
-          {!collapsed && 'Add items'}
+          {!collapsed && add}
         </button>
         <button
           type="button"
@@ -78,6 +80,7 @@ export function Rail() {
       <div className="mt-5 space-y-0.5 px-3">
         <RailLink to="/" icon={LayoutGrid} label="Catalogue" count={current.length} active={path === '/' && !activeSections.length} collapsed={collapsed} />
         <RailLink to="/outfits" icon={Layers} label="Outfits & Kits" count={kits.length} active={path.startsWith('/outfits')} collapsed={collapsed} />
+        <RailLink to="/fits" icon={PersonStanding} label="Fits" count={fits.length} active={onFits(path)} collapsed={collapsed} />
         <RailLink to="/ask" icon={Lightbulb} label="Ask" count={wants.length} active={path === '/ask'} collapsed={collapsed} />
         <RailLink to="/favorites" icon={Heart} label="Favorites" count={current.filter((i) => i.favorite).length} active={path === '/favorites'} collapsed={collapsed} />
       </div>

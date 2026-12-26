@@ -26,13 +26,13 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
 
 function Body() {
   const close = useCloseDialog();
-  const { items, kits, sections, restoreSamples } = useCatalogue();
+  const { items, kits, sections, fits, restoreSamples } = useCatalogue();
   const { theme, unit, set } = usePreferences();
   const { toast, openDialog } = useUI();
   const clearSamples = useClearSamples();
   const [restoring, setRestoring] = useState(false);
   const samples = items.filter((i) => i.isDemo).length;
-  const photos = items.reduce((sum, i) => sum + i.photos.length, 0);
+  const photos = items.reduce((sum, i) => sum + i.photos.length, fits.length);
 
   const go = (path: string) => () => {
     close();
@@ -116,7 +116,7 @@ function Body() {
         </Row>
         <Row
           title="Backup"
-          detail={`Downloads the details of ${plural(items.length, 'item')} and ${plural(kits.length, 'outfit or kit', 'outfits and kits')} as JSON.${photos ? ` Your ${plural(photos, 'photo')} aren’t in it: copy the data/uploads folder on the server too.` : ''}`}
+          detail={`Downloads the details of ${plural(items.length, 'item')}, ${plural(kits.length, 'outfit or kit', 'outfits and kits')} and ${plural(fits.length, 'fit')} as JSON.${photos ? ` Your ${plural(photos, 'photo')} aren’t in it: copy the data/uploads folder on the server too.` : ''}`}
         >
           <a
             href={api.exportUrl}
@@ -138,7 +138,7 @@ function AiSettings() {
     ? 'Checking…'
     : ai.enabled
       ? ai.ready
-        ? `Names and tags new items, and answers questions. Photos and item details go to Claude${ai.account ? ` through ${ai.account}` : ''}.`
+        ? `Names and tags new items, answers questions, and looks at a fit when you ask. What it needs goes to Claude${ai.account ? ` through ${ai.account}` : ''}: item photos, your catalogue, what you say about yourself, and any fit you ask about.`
         : ai.reason
       : 'Off. Photos are still cleaned up on this computer, and nothing is sent to Claude.';
   return (

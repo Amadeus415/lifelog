@@ -3,9 +3,10 @@ import { api, ApiError, isUnreachable } from '../api/client';
 import { outbox } from '../api/outbox';
 import { enqueue, hasPendingEdits } from '../api/queue';
 import type {
-  BulkAction, Item, ItemFields, ItemPatch, Kit, KitEntry, KitEntryPatch, KitFields, Photo, Section, SectionFields, Want,
+  BulkAction, Fit, FitPatch, Item, ItemFields, ItemPatch, Kit, KitEntry, KitEntryPatch, KitFields, Photo, Section, SectionFields, Want,
 } from '../types';
 import { notifyRefreshed, resetOffline } from '../utils/device';
+import { toDay } from '../utils/format';
 import { weighKit } from '../utils/kits';
 import { useUI } from './useUI';
 
@@ -29,10 +30,14 @@ interface CatalogueValue {
   retry: () => Promise<void>;
   /** The server can't be reached, so this is the last copy. */
   offline: boolean;
-  /** New items kept on this device until they can be sent. */
+  /** New photos kept on this device until they can be sent. */
   waiting: number;
 
   wants: Want[];
+  /** Newest first. */
+  fits: Fit[];
+  /** What you've told Claude about yourself. */
+  about: string;
 
   createItem: (fields: ItemFields) => Promise<Item | null>;
   /** Adds one item from photos of it. Details arrive in the background. 'waiting' if it will be sent later. */
@@ -63,6 +68,14 @@ interface CatalogueValue {
   addWant: (want: { name: string; why?: string }) => Promise<boolean>;
   removeWant: (id: string) => Promise<boolean>;
 
+  /** Logs a photo of you in your clothes. 'waiting' if it will be sent later. */
+  addFit: (photo: File) => Promise<Fit | 'waiting' | null>;
+  updateFit: (id: string, patch: FitPatch) => Promise<boolean>;
+  removeFit: (id: string) => Promise<boolean>;
+  /** Sends the photo to Claude. Its answer arrives on the fit. */
+  getFeedback: (id: string) => Promise<boolean>;
+  saveAbout: (about: string) => Promise<boolean>;
+
   clearSamples: () => Promise<boolean>;
   restoreSamples: () => Promise<boolean>;
 }
@@ -72,6 +85,8 @@ const Context = createContext<CatalogueValue | null>(null);
 const WORKING_POLL_MS = 1200;
 /** How often to look for changes made on another device. Usually an empty answer. */
 const POLL_MS = 10_000;
+
+const newestFit = (a: Fit, b: Fit) => b.wornOn.localeCompare(a.wornOn) || b.createdAt.localeCompare(a.createdAt);
 
 const byFrequency = (values: string[]) => {
   const counts = new Map<string, number>();
@@ -87,6 +102,8 @@ export function CatalogueProvider({ children }: { children: ReactNode }) {
   const [rawSections, setSections] = useState<Section[]>([]);
   const [kits, setKits] = useState<Kit[]>([]);
   const [wants, setWants] = useState<Want[]>([]);
+  const [fits, setFits] = useState<Fit[]>([]);
+  const [about, setAbout] = useState('');
   const [entriesByKit, setEntries] = useState<Record<string, KitEntry[]>>({});
   const [offline, setOffline] = useState(false);
   const [waiting, setWaiting] = useState(0);
@@ -111,6 +128,8 @@ export function CatalogueProvider({ children }: { children: ReactNode }) {
       setSections(news.catalogue.sections);
       setKits(news.catalogue.kits);
       setWants(news.catalogue.wants);
+      setFits(news.catalogue.fits ?? []);
+      setAbout(news.catalogue.about ?? '');
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       setError(message);
@@ -139,8 +158,8 @@ export function CatalogueProvider({ children }: { children: ReactNode }) {
     };
   }, [refresh]);
 
-  // New items change by themselves for a few seconds, so look more often until all are done.
-  const working = !offline && items.some((i) => i.intake === 'working');
+  // New items and fits being looked at change by themselves for a few seconds, so look more often until all are done.
+  const working = !offline && (items.some((i) => i.intake === 'working') || fits.some((f) => f.feedbackState === 'working'));
   useEffect(() => {
     const check = () => document.visibilityState === 'visible' && !hasPendingEdits() && void refresh();
     const timer = window.setInterval(check, working ? WORKING_POLL_MS : POLL_MS);
@@ -156,9 +175,10 @@ export function CatalogueProvider({ children }: { children: ReactNode }) {
     if (status !== 'ready' || offline || !waiting || sending.current) return;
     sending.current = true;
     void (async () => {
-      for (const { id, photos, sectionIds } of await outbox.list()) {
+      for (const { id, photos, sectionIds, wornOn } of await outbox.list()) {
         try {
-          await api.items.fromPhotos(photos, sectionIds);
+          if (wornOn) await api.fits.create(photos[0]!, wornOn);
+          else await api.items.fromPhotos(photos, sectionIds);
         } catch (err) {
           // Only a photo the server turned down is given up on. Anything else is tried again after the next look.
           if (!(err instanceof ApiError) || err.status < 400 || err.status >= 500) return setOffline(true);
@@ -232,6 +252,20 @@ export function CatalogueProvider({ children }: { children: ReactNode }) {
     /** New things don't wait on each other. */
     const newKey = () => `new:${edits.current}`;
 
+    /** Holds on to photos that couldn't be sent because the server is out of reach. */
+    const keepForLater = async (err: unknown, kept: Parameters<typeof outbox.add>[0]) => {
+      if (!isUnreachable(err)) throw err;
+      // No room to keep it, or a private window: the first error says it best.
+      await outbox.add(kept).catch(() => {
+        throw err;
+      });
+      setOffline(true);
+      setWaiting((n) => n + 1);
+      return 'waiting' as const;
+    };
+
+    const putFit = (fit: Fit) => setFits((list) => [fit, ...list.filter((f) => f.id !== fit.id)].sort(newestFit));
+
     const putItem = (item: Item) =>
       setItems((list) => (list.some((i) => i.id === item.id) ? list.map((i) => (i.id === item.id ? item : i)) : [item, ...list]));
 
@@ -277,16 +311,7 @@ export function CatalogueProvider({ children }: { children: ReactNode }) {
 
       async addFromPhotos(photos: File[], sectionIds: string[]) {
         const send = () =>
-          api.items.fromPhotos(photos, sectionIds).catch(async (err: unknown) => {
-            if (!isUnreachable(err)) throw err;
-            // No room to keep it, or a private window: the first error says it best.
-            await outbox.add(photos, sectionIds).catch(() => {
-              throw err;
-            });
-            setOffline(true);
-            setWaiting((n) => n + 1);
-            return 'waiting' as const;
-          });
+          api.items.fromPhotos(photos, sectionIds).catch((err: unknown) => keepForLater(err, { photos, sectionIds }));
         return save(newKey(), send, (item) => item !== 'waiting' && putItem(item));
       },
 
@@ -408,6 +433,28 @@ export function CatalogueProvider({ children }: { children: ReactNode }) {
         return (await save(newKey(), () => api.wants.remove(id).then(() => true))) !== null;
       },
 
+      async addFit(photo: File) {
+        // A photo from the library keeps the day it was taken, where the browser says.
+        const wornOn = toDay(photo.lastModified);
+        const send = () => api.fits.create(photo, wornOn).catch((err: unknown) => keepForLater(err, { photos: [photo], sectionIds: [], wornOn }));
+        return save(newKey(), send, (fit) => fit !== 'waiting' && putFit(fit));
+      },
+
+      async updateFit(id: string, patch: FitPatch) {
+        setFits((list) => list.map((fit) => (fit.id === id ? { ...fit, ...patch } : fit)));
+        return (await save(`fit:${id}`, () => api.fits.update(id, patch), putFit)) !== null;
+      },
+
+      async removeFit(id: string) {
+        const ok = (await save(`fit:${id}`, () => api.fits.remove(id).then(() => true))) !== null;
+        if (ok) setFits((list) => list.filter((fit) => fit.id !== id));
+        return ok;
+      },
+
+      getFeedback: async (id: string) => (await save(`fit:${id}`, () => api.fits.getFeedback(id), putFit)) !== null,
+
+      saveAbout: async (text: string) => (await save('about', () => api.saveAbout(text), setAbout)) !== null,
+
       async clearSamples() {
         const ok = (await save('demo', api.demo.clear)) !== null;
         await refresh();
@@ -429,7 +476,7 @@ export function CatalogueProvider({ children }: { children: ReactNode }) {
         return item ? { ...entry, item } : [];
       });
     return {
-      status, error, items, itemsById, sections, wants, refresh, retry, offline, waiting,
+      status, error, items, itemsById, sections, wants, fits, about, refresh, retry, offline, waiting,
       ...suggestions,
       ...mutations,
       kits: kits.map((kit) => {
@@ -445,7 +492,7 @@ export function CatalogueProvider({ children }: { children: ReactNode }) {
       }),
       kitEntries: (id) => (entriesByKit[id] ? live(entriesByKit[id]) : undefined),
     };
-  }, [status, error, offline, waiting, items, itemsById, sections, wants, kits, entriesByKit, suggestions, mutations, refresh, retry]);
+  }, [status, error, offline, waiting, items, itemsById, sections, wants, fits, about, kits, entriesByKit, suggestions, mutations, refresh, retry]);
 
   return <Context value={value}>{children}</Context>;
 }

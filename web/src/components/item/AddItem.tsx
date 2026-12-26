@@ -146,7 +146,9 @@ function FromPhotos({ initialFiles, onTypeItIn }: { initialFiles: File[]; onType
     <>
       <DialogHeader title="Add items" />
       <DialogBody className={cx(!count && 'pb-safe')}>
-        <Capture compact={count > 0} onFiles={receive} />
+        <Capture compact={count > 0} onFiles={receive}>
+          Lifelog cleans up the photo, then names, tags and files the item. Lay several things out in one photo and each becomes its own item.
+        </Capture>
         <div className="mt-2 flex flex-wrap justify-center gap-x-1">
           <Button variant="ghost" className="!px-3" icon={GooglePhotosIcon} onClick={() => openDialog({ type: 'google-photos', initialSectionIds: sectionIds })}>
             Google Photos
@@ -243,7 +245,7 @@ const Step = ({ children }: { children: string }) => (
 );
 
 /** Camera and library on a phone; a drop target on a laptop. Shrinks once there's something to show below. */
-function Capture({ compact, onFiles }: { compact: boolean; onFiles: (files: File[]) => void }) {
+export function Capture({ compact = false, onFiles, children }: { compact?: boolean; onFiles: (files: File[]) => void; children: ReactNode }) {
   const library = useRef<HTMLInputElement>(null);
   const camera = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
@@ -306,7 +308,7 @@ function Capture({ compact, onFiles }: { compact: boolean; onFiles: (files: File
 
       {!compact && (
         <p className="mx-auto mt-4 max-w-sm text-center text-[0.8125rem] text-pretty text-ink-3">
-          Lifelog cleans up the photo, then names, tags and files the item. Lay several things out in one photo and each becomes its own item.
+          {children}
         </p>
       )}
     </div>

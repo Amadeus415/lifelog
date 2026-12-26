@@ -6,10 +6,14 @@ import { CatalogueView } from './components/catalogue/CatalogueView';
 import { FilterSheet } from './components/catalogue/FilterSheet';
 import { CommandPalette } from './components/CommandPalette';
 import { DropAnywhere } from './components/DropAnywhere';
+import { AboutDialog } from './components/fits/AboutDialog';
+import { AddFitDialog } from './components/fits/AddFit';
+import { FitDetail } from './components/fits/FitDetail';
+import { FitsView } from './components/fits/FitsView';
 import { GooglePhotosDialog } from './components/google/GooglePhotosDialog';
 import { AddItemDialog } from './components/item/AddItem';
 import { ItemDetail } from './components/item/ItemDetail';
-import { ItemPickerDialog } from './components/kits/ItemPicker';
+import { ItemPickerDialog, WornPickerDialog } from './components/kits/ItemPicker';
 import { KitDetail } from './components/kits/KitDetail';
 import { KitFormDialog } from './components/kits/KitForm';
 import { KitPickerDialog } from './components/kits/KitPicker';
@@ -27,7 +31,7 @@ import { useCatalogue } from './hooks/useCatalogue';
 import { useGooglePhotosReturn } from './hooks/useGooglePhotos';
 import { overlayOpen } from './hooks/useOverlay';
 import { useLocation } from './hooks/useRouter';
-import { useUI, type DialogSpec } from './hooks/useUI';
+import { addDialog, useUI, type DialogSpec } from './hooks/useUI';
 
 export function App() {
   const { path, params, scrollY } = useLocation();
@@ -35,7 +39,8 @@ export function App() {
   const { dialogs, closeDialog, openDialog, selection, setSelection, setQuery } = useUI();
   const itemId = params.get('item');
   const kitId = path.match(/^\/outfits\/([^/]+)/)?.[1];
-  const inCatalogue = !kitId && !['/outfits', '/sections', '/ask'].includes(path);
+  const fitId = path.match(/^\/fits\/([^/]+)/)?.[1];
+  const inCatalogue = !kitId && !fitId && !['/outfits', '/fits', '/sections', '/ask'].includes(path);
 
   // A new page starts clean, at the top; going back returns to where you were.
   const page = `${path}?${params.get('section') ?? ''}`;
@@ -61,7 +66,7 @@ export function App() {
       if (overlayOpen() || typing || event.metaKey || event.ctrlKey || event.altKey) return;
       if (event.key === 'n') {
         event.preventDefault();
-        openDialog({ type: 'add' });
+        openDialog(addDialog(window.location.pathname));
       }
       if (event.key === 'Escape') setSelection(null);
     };
@@ -91,6 +96,10 @@ export function App() {
           <KitDetail key={kitId} id={kitId} />
         ) : path === '/outfits' ? (
           <KitsView />
+        ) : fitId ? (
+          <FitDetail key={fitId} id={fitId} />
+        ) : path === '/fits' ? (
+          <FitsView />
         ) : path === '/ask' ? (
           <AskView />
         ) : path === '/sections' ? (
@@ -100,7 +109,7 @@ export function App() {
         )}
       </div>
 
-      {selection && inCatalogue ? <BulkBar /> : <TabBar onAdd={() => openDialog({ type: 'add' })} />}
+      {selection && inCatalogue ? <BulkBar /> : <TabBar onAdd={() => openDialog(addDialog(path))} />}
       {itemId && status === 'ready' && <ItemDetail id={itemId} />}
       {dialogs.map((dialog) => (
         <DialogHost key={dialog.key} dialog={dialog} onClose={() => closeDialog(dialog.key)} />
@@ -133,6 +142,12 @@ function DialogHost({ dialog, onClose }: { dialog: DialogSpec; onClose: () => vo
       return <KitPickerDialog itemIds={dialog.itemIds} onClose={onClose} />;
     case 'pick-items':
       return <ItemPickerDialog kitId={dialog.kitId} onClose={onClose} />;
+    case 'pick-worn':
+      return <WornPickerDialog fitId={dialog.fitId} onClose={onClose} />;
+    case 'add-fit':
+      return <AddFitDialog files={dialog.files} onClose={onClose} />;
+    case 'about':
+      return <AboutDialog onClose={onClose} />;
     case 'confirm':
       return <ConfirmDialog options={dialog.options} resolve={dialog.resolve} onClose={onClose} />;
   }

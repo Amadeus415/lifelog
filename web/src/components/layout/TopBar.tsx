@@ -1,4 +1,4 @@
-import { Moon, Search, SlidersHorizontal, Sun, X } from 'lucide-react';
+import { Ellipsis, Moon, Search, SlidersHorizontal, Sun, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { usePreferences } from '../../hooks/usePreferences';
 import { useUI } from '../../hooks/useUI';
@@ -18,7 +18,7 @@ interface TopBarProps {
 }
 
 export function TopBar({ searchPlaceholder, actions, onFilters, filterCount = 0, children }: TopBarProps) {
-  const { query, setQuery } = useUI();
+  const { query, setQuery, openDialog } = useUI();
   const { theme, toggleTheme } = usePreferences();
   const [searching, setSearching] = useState(false);
   const showSearch = searching || query !== '';
@@ -53,6 +53,7 @@ export function TopBar({ searchPlaceholder, actions, onFilters, filterCount = 0,
               </span>
             )}
             <IconButton icon={theme === 'dark' ? Sun : Moon} label={`Use ${theme === 'dark' ? 'light' : 'dark'} theme`} onClick={toggleTheme} />
+            <IconButton icon={Ellipsis} label="More" onClick={() => openDialog({ type: 'settings' })} />
           </>
         )}
       </div>

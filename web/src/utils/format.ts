@@ -54,6 +54,10 @@ export function titleFromFilename(name: string): string {
 export const formatDate = (iso: string) =>
   new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 
+/** A calendar day such as 2026-01-02, whatever the time zone. */
+export const formatDay = (day: string) => formatDate(`${day}T00:00`);
+export const toDay = (time: number) => new Date(time).toLocaleDateString('en-CA');
+
 export const SEASON_LABELS: Record<Season, string> = {
   'all-season': 'All-season',
   spring: 'Spring',

@@ -6,6 +6,8 @@ export interface Waiting {
   id: number;
   photos: File[];
   sectionIds: string[];
+  /** Set when it's a photo of an outfit being worn, not of a new item. */
+  wornOn?: string;
 }
 
 interface StoredPhoto {
@@ -18,6 +20,7 @@ interface StoredRecord {
   id: number;
   photos: Array<StoredPhoto | File>;
   sectionIds: string[];
+  wornOn?: string;
 }
 
 const STORE = 'photos';
@@ -43,15 +46,15 @@ const revive = (photo: StoredPhoto | File): File =>
 
 export const outbox = {
   /** Reads bytes before opening the transaction so iOS camera temp files survive app restarts. */
-  async add(photos: File[], sectionIds: string[]) {
+  async add({ photos, ...rest }: Omit<Waiting, 'id'>) {
     const packed: StoredPhoto[] = await Promise.all(
       photos.map(async (file) => ({ name: file.name, type: file.type, bytes: await file.arrayBuffer() })),
     );
-    await done((await store('readwrite')).add({ photos: packed, sectionIds }));
+    await done((await store('readwrite')).add({ ...rest, photos: packed }));
   },
   async list(): Promise<Waiting[]> {
     const rows = await done((await store('readonly')).getAll() as IDBRequest<StoredRecord[]>);
-    return rows.map((row) => ({ id: row.id, photos: row.photos.map(revive), sectionIds: row.sectionIds }));
+    return rows.map((row) => ({ ...row, photos: row.photos.map(revive) }));
   },
   count: async () => done((await store('readonly')).count()),
   remove: async (id: number) => done((await store('readwrite')).delete(id)),

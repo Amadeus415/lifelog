@@ -36,7 +36,14 @@ export type DialogSpec =
   | { type: 'kit-form'; kit?: Kit; itemIds?: string[]; defaultType?: Kit['type'] }
   | { type: 'pick-kit'; itemIds: string[] }
   | { type: 'pick-items'; kitId: string }
+  | { type: 'add-fit'; files?: File[] }
+  | { type: 'pick-worn'; fitId: string }
+  | { type: 'about' }
   | { type: 'confirm'; options: ConfirmOptions; resolve: (ok: boolean) => void };
+
+/** What "add" means here: a fit among the fits, an item anywhere else. */
+export const onFits = (path: string) => path.startsWith('/fits');
+export const addDialog = (path: string, files?: File[]): DialogSpec => ({ type: onFits(path) ? 'add-fit' : 'add', files });
 
 interface UIValue {
   toasts: Toast[];

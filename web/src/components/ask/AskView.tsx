@@ -12,13 +12,13 @@ import { Answer } from './Answer';
 
 /** Reason about what you own: what's missing, what goes together, what you have twice. */
 export function AskView() {
-  const { items, itemsById, sections, wants, status } = useCatalogue();
+  const { items, itemsById, sections, wants, fits, status } = useCatalogue();
   const turns = useConversation();
   const ai = useAiStatus();
   const end = useRef<HTMLDivElement>(null);
   const answering = turns.at(-1)?.state === 'answering';
   const owned = items.filter((i) => i.status !== 'archived').length;
-  const suggestions = useMemo(() => suggest(sections), [sections]);
+  const suggestions = useMemo(() => suggest(sections, fits.length > 0), [sections, fits.length]);
   const off = ai !== null && !ai.ready;
 
   const send = (question: string) => void ask(question, itemsById);
@@ -87,7 +87,7 @@ export function AskView() {
 }
 
 /** Starting points that suit the sections in use. */
-function suggest(sections: Section[]): string[] {
+function suggest(sections: Section[], hasFits: boolean): string[] {
   const has = (slug: string) => sections.some((s) => s.slug === slug && s.itemCount > 0);
   const busiest = [...sections]
     .filter((s) => s.itemCount > 0 && !['clothes', 'work', 'going-out'].includes(s.slug))
@@ -97,7 +97,7 @@ function suggest(sections: Section[]): string[] {
     ...(busiest ? [`What am I missing for ${busiest.name}?`] : []),
     has('work') ? 'Put together three work outfits from what I own' : 'Put together three outfits from what I own',
     has('backpacking') || has('camping') ? 'Am I ready for a cold, wet weekend outdoors?' : 'Am I ready for winter?',
-    'Do I own things that do the same job?',
+    hasFits ? 'Going by my fits, which cuts and sizes suit me?' : 'Do I own things that do the same job?',
     'What could I let go of?',
   ];
 }
