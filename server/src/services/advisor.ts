@@ -1,9 +1,7 @@
 import { z } from 'zod';
 import type { Claude } from './claude.ts';
-import type { ItemService } from './items.ts';
-import type { KitService } from './kits.ts';
+import type { PersonalContext } from './context.ts';
 import type { SectionService } from './sections.ts';
-import type { WantService } from './wants.ts';
 
 const Priority = z.enum(['essential', 'useful', 'nice']);
 
@@ -31,17 +29,13 @@ export interface ChatMessage {
 /** Answers questions about what someone owns, what goes together, and what's missing. */
 export class Advisor {
   private readonly claude: Claude;
-  private readonly items: ItemService;
+  private readonly context: PersonalContext;
   private readonly sections: SectionService;
-  private readonly kits: KitService;
-  private readonly wants: WantService;
 
-  constructor(claude: Claude, items: ItemService, sections: SectionService, kits: KitService, wants: WantService) {
+  constructor(claude: Claude, context: PersonalContext, sections: SectionService) {
     this.claude = claude;
-    this.items = items;
+    this.context = context;
     this.sections = sections;
-    this.kits = kits;
-    this.wants = wants;
   }
 
   async answer(messages: ChatMessage[], onBlock: (block: AnswerBlock) => void, signal: AbortSignal): Promise<void> {
@@ -79,41 +73,12 @@ export class Advisor {
   }
 
   private brief(): { system: string; idOf: Map<string, string> } {
-    const items = this.items.list().items.filter((i) => i.intake !== 'working');
-    const refOf = new Map(items.map((item, i) => [item.id, `i${i + 1}`]));
-    const line = (parts: Array<string | false | null | undefined>) => parts.filter(Boolean).join(' | ');
-
-    const owned = items.map((item) =>
-      line([
-        refOf.get(item.id),
-        item.title,
-        item.brand,
-        item.color,
-        item.size && `size ${item.size}`,
-        item.season !== 'all-season' && item.season,
-        item.weightGrams !== null && `${item.weightGrams} g`,
-        item.status !== 'active' && `currently ${item.status}`,
-        item.sections.length > 0 && `in ${item.sections.map((s) => s.name).join(', ')}`,
-        item.tags.join(' '),
-        item.notes.slice(0, 200),
-      ]),
-    );
-    const kits = this.kits.listFull().map((kit) => {
-      return line([kit.name, kit.type, (kit.items ?? []).map((e) => refOf.get(e.item.id) ?? e.item.title).join(' ')]);
-    });
-    const wants = this.wants.list().map((w) => w.name);
+    const { text, idOf } = this.context.describe();
     const today = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
 
     const system = `You help one person get the most from the clothes and gear they own, and work out what they are really missing. Today is ${today}.
 
-What they own, one per line, starting with its reference:
-${owned.join('\n') || '(nothing catalogued yet)'}
-
-Outfits and kits they have saved:
-${kits.join('\n') || '(none)'}
-
-Already on their list to get:
-${wants.join('\n') || '(nothing)'}
+${text}
 
 Sections they use: ${this.sections.list().map((s) => s.name).join(', ')}.
 
@@ -121,7 +86,9 @@ How to advise:
 - Start from what they own. Say when something they have already does the job.
 - Be honest and sparing about gaps. Name the few that matter, most important first, and say what goes wrong without each. Don't suggest buying what they own or already have on their list.
 - The catalogue may be incomplete. If something basic is absent, such as socks or underwear, treat it as probably not photographed yet rather than missing.
-- Describe what to look for (type, warmth, weight, material), not a particular product or price.
+- When suggesting clothes to wear or get, use what they say about themselves and how past fits sat. Favor cuts that worked, avoid repeating ones that didn't, and name the size when you know it.
+- Talk about the clothes, never about their body.
+- Describe what to look for (type, cut, size, warmth, weight, material), not a particular product or price.
 - If the answer turns on something you don't know, such as temperature or trip length, state your assumption and carry on.
 
 Answer in at most 8 lines. Each line is one JSON object on its own, with no other text and no code fences:
@@ -133,7 +100,7 @@ Answer in at most 8 lines. Each line is one JSON object on its own, with no othe
 
 Begin with a text line that answers the question directly. Use only the kinds of line that help. End with a next line holding two or three follow-ups.`;
 
-    return { system, idOf: new Map([...refOf].map(([id, ref]) => [ref, id])) };
+    return { system, idOf };
   }
 }
 

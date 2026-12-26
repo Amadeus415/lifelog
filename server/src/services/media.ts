@@ -189,7 +189,7 @@ export class MediaService {
 
   listUnattached(): PhotoDTO[] {
     const rows = this.db
-      .prepare('SELECT * FROM photos WHERE item_id IS NULL ORDER BY created_at DESC')
+      .prepare('SELECT * FROM photos WHERE item_id IS NULL AND id NOT IN (SELECT photo_id FROM fits) ORDER BY created_at DESC')
       .all() as unknown as PhotoRow[];
     return rows.map(mapPhotoRow);
   }

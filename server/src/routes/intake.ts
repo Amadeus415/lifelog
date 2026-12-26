@@ -7,19 +7,21 @@ import type { IntakeService } from '../services/intake.ts';
 /** Some browsers don't know HEIC and send it without a type. */
 const looksLikeAPhoto = (file: Express.Multer.File) => file.mimetype.startsWith('image/') || /\.hei[cf]$/i.test(file.originalname);
 
-/** Send photos of one item; it's cleaned up, tagged and filed in the background. */
-export function createIntakeRouter(intake: IntakeService, config: AppConfig): Router {
-  const router = Router();
-  const upload = multer({
+export const photoUpload = (config: AppConfig, files: number) =>
+  multer({
     storage: multer.memoryStorage(),
-    limits: { fileSize: config.maxUploadBytes, files: 12 },
+    limits: { fileSize: config.maxUploadBytes, files },
     fileFilter: (_req, file, cb) => {
       if (looksLikeAPhoto(file)) cb(null, true);
       else cb(badRequest(`File '${file.originalname}' is not an image`));
     },
   });
 
-  router.post('/', upload.array('photos', 12), async (req, res) => {
+/** Send photos of one item; it's cleaned up, tagged and filed in the background. */
+export function createIntakeRouter(intake: IntakeService, config: AppConfig): Router {
+  const router = Router();
+
+  router.post('/', photoUpload(config, 12).array('photos', 12), async (req, res) => {
     const files = (req.files ?? []) as Express.Multer.File[];
     if (!files.length) throw badRequest('At least one photo is required');
     const sectionIds = String(req.body?.sectionIds ?? '').split(',').filter(Boolean);

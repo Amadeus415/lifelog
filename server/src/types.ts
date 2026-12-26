@@ -101,6 +101,32 @@ export interface WantDTO {
   createdAt: string;
 }
 
+export const FIT_VERDICTS = ['too-tight', 'close', 'right', 'relaxed', 'too-loose', 'unclear'] as const;
+export type FitVerdict = (typeof FIT_VERDICTS)[number];
+
+export interface FitFeedback {
+  summary: string;
+  pieces: Array<{ name: string; itemId: string | null; fit: FitVerdict; note: string }>;
+  tips: string[];
+  gaps: Array<{ name: string; why: string }>;
+}
+
+/** One photo of someone wearing their clothes. */
+export interface FitDTO {
+  id: string;
+  photo: PhotoDTO;
+  /** YYYY-MM-DD, as it was where they were. */
+  wornOn: string;
+  note: string;
+  itemIds: string[];
+  feedback: FitFeedback | null;
+  /** 'working' while Claude is looking; 'failed' with the reason in feedbackError. */
+  feedbackState: 'working' | 'failed' | null;
+  feedbackError: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface KitItemEntryDTO {
   item: ItemDTO;
   quantity: number;
@@ -261,6 +287,22 @@ export const CreateWantSchema = z.object({
   name: z.string().trim().min(1, 'Name is required').max(140),
   why: z.string().trim().max(600).default(''),
 });
+
+const Day = z.string().date();
+const FitNote = z.string().trim().max(2000);
+
+export const CreateFitSchema = z.object({
+  wornOn: Day.default(() => new Date().toLocaleDateString('en-CA')),
+  note: FitNote.default(''),
+});
+
+export const UpdateFitSchema = z.object({
+  wornOn: Day.optional(),
+  note: FitNote.optional(),
+  itemIds: z.array(z.string().min(1)).optional(),
+});
+
+export const AboutSchema = z.object({ about: z.string().trim().max(4000) });
 
 export const AskSchema = z.object({
   messages: z

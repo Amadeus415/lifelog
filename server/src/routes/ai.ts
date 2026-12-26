@@ -2,12 +2,13 @@ import { Router } from 'express';
 import { z } from 'zod';
 import type { Advisor } from '../services/advisor.ts';
 import type { Claude } from '../services/claude.ts';
+import type { PersonalContext } from '../services/context.ts';
 import type { WantService } from '../services/wants.ts';
-import { AskSchema, CreateWantSchema } from '../types.ts';
+import { AboutSchema, AskSchema, CreateWantSchema } from '../types.ts';
 
 const SettingsSchema = z.object({ enabled: z.boolean() });
 
-export function createAiRouter(claude: Claude, advisor: Advisor, wants: WantService): Router {
+export function createAiRouter(claude: Claude, advisor: Advisor, context: PersonalContext, wants: WantService): Router {
   const router = Router();
 
   router.get('/ai', async (_req, res) => {
@@ -33,6 +34,16 @@ export function createAiRouter(claude: Claude, advisor: Advisor, wants: WantServ
       send({ type: 'error', message: err instanceof Error ? err.message : 'Something went wrong. Try again.' });
     }
     res.end();
+  });
+
+  // What someone wants Claude to know about them, in their own words.
+  router.get('/about', (_req, res) => {
+    res.json({ about: context.about });
+  });
+
+  router.put('/about', (req, res) => {
+    context.setAbout(AboutSchema.parse(req.body).about);
+    res.json({ about: context.about });
   });
 
   router.get('/wants', (_req, res) => {
