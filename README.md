@@ -5,6 +5,7 @@ A photo-first personal catalogue for your wardrobe and outdoor gear — built fo
 ## What It Solves
 
 - **Photograph It and You're Done**: Take a photo, drop in a batch, paste, or import from Google Photos. There's no form. Items appear straight away and finish themselves in the background. Lay several things out in one photo and each becomes its own item.
+- **Or Just Say It**: Type or dictate "Aritzia men's sweatpants, medium, navy" and it's named, sized, tagged and filed. Mention several things and each becomes its own item. Add photos later.
 - **Clean Photos**: The background is removed, exposure and white balance are corrected, and everything lands on the same backdrop. This runs on your Mac. The original is always kept, and one tap brings it back.
 - **Tagged for You**: Claude names each item and fills in brand, color, tags and sections. It only fills blanks, so it never overwrites what you typed.
 - **Fits**: Log a photo of what you wore. When you want a second opinion, Claude says how each piece fits, what to change, and what's worth getting. Your height, sizes and preferences go in **About you**, and past fits shape later advice.
