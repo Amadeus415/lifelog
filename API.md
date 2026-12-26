@@ -21,9 +21,9 @@ Uploaded images are auto-oriented (EXIF), converted to WebP, and served immutabl
 ## System & Data Ownership
 
 - `GET /api/v1/health` — Returns `{ status, version, counts: { sections, items, photos, kits, demoItems } }`
-- `GET /api/v1/catalogue` — Everything at once: `{ items, sections, kits, wants }`, archived items included. Send the `ETag` back as `If-None-Match` to get an empty `304` when nothing has changed.
+- `GET /api/v1/catalogue` — Everything at once: `{ items, sections, kits, wants, fits, about }`, archived items included. Send the `ETag` back as `If-None-Match` to get an empty `304` when nothing has changed.
 - `GET /api/v1/tags` — Returns `{ tags: [{ name, count }] }` across all active items
-- `GET /api/v1/export` — Full JSON backup of sections, items, and kits
+- `GET /api/v1/export` — Full JSON backup of sections, items, kits, fits, and `about`
 - `POST /api/v1/demo/seed` — Seeds the starter studio catalogue (idempotent if demo items exist)
 - `DELETE /api/v1/demo` — Removes only starter demo items & kits while preserving user data
 
@@ -57,6 +57,17 @@ Follow progress on the item: `intake` is `working`, `failed` (with the reason in
 - `PUT /api/v1/ai` — `{ enabled }`
 - `POST /api/v1/ask` — `{ messages: [{ role: "user" | "assistant", text }] }`. Streams one JSON object per line (`application/x-ndjson`): `text`, `items`, `outfit`, `gap`, `next`, or `error`.
 - `GET /api/v1/wants`, `POST /api/v1/wants` `{ name, why? }`, `DELETE /api/v1/wants/:id` — The list of things to get
+- `GET /api/v1/about`, `PUT /api/v1/about` `{ about }` — What someone wants Claude to know about them (height, sizes, taste), in their own words
+
+---
+
+## Fits (Photos of You Wearing Things)
+
+- `GET /api/v1/fits`, `GET /api/v1/fits/:id` — Newest first: `{ id, photo, wornOn, note, itemIds, feedback, feedbackState, feedbackError }`
+- `POST /api/v1/fits` — Multipart upload of one `photo`, with optional `wornOn` (`YYYY-MM-DD`, today by default) and `note`. Nothing is sent to Claude.
+- `PATCH /api/v1/fits/:id` — `{ wornOn?, note?, itemIds? }`
+- `POST /api/v1/fits/:id/feedback` — Asks Claude how it fits. Answers `202 { fit }` at once; `feedbackState` is `working`, `failed` (with the reason in `feedbackError`) or `null` when done. `feedback` is `{ summary, pieces: [{ name, itemId, fit, note }], tips, gaps: [{ name, why }] }`, where `fit` is `too-tight | close | right | relaxed | too-loose | unclear`. Items it recognises are added to `itemIds`.
+- `DELETE /api/v1/fits/:id` — Deletes the fit and its photo
 
 ---
 
