@@ -84,6 +84,25 @@ CREATE TABLE IF NOT EXISTS wants (
   created_at TEXT NOT NULL
 );
 
+-- Photos of someone wearing their clothes. Deleting the photo deletes the fit.
+CREATE TABLE IF NOT EXISTS fits (
+  id TEXT PRIMARY KEY,
+  photo_id TEXT NOT NULL UNIQUE REFERENCES photos(id) ON DELETE CASCADE,
+  worn_on TEXT NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  feedback_json TEXT,
+  feedback_state TEXT NOT NULL DEFAULT '',
+  feedback_error TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS fit_items (
+  fit_id TEXT NOT NULL REFERENCES fits(id) ON DELETE CASCADE,
+  item_id TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+  PRIMARY KEY (fit_id, item_id)
+);
+
 CREATE TABLE IF NOT EXISTS app_meta (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
@@ -95,6 +114,7 @@ CREATE INDEX IF NOT EXISTS idx_items_updated_at ON items(updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_items_status ON items(status);
 CREATE INDEX IF NOT EXISTS idx_kits_type ON kits(type);
 CREATE INDEX IF NOT EXISTS idx_kit_items_item_id ON kit_items(item_id);
+CREATE INDEX IF NOT EXISTS idx_fit_items_item_id ON fit_items(item_id);
 `;
 
 /** Columns added after the first release, for databases that already exist. */

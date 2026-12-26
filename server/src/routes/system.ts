@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import type { DB } from '../db/database.ts';
 import type { SeedManager } from '../db/seed.ts';
+import type { PersonalContext } from '../services/context.ts';
+import type { FitService } from '../services/fits.ts';
 import type { ItemService } from '../services/items.ts';
 import type { KitService } from '../services/kits.ts';
 import type { SectionService } from '../services/sections.ts';
@@ -10,6 +12,8 @@ export function createSystemRouter(
   sections: SectionService,
   items: ItemService,
   kits: KitService,
+  fits: FitService,
+  context: PersonalContext,
   seeder: SeedManager,
 ): Router {
   const router = Router();
@@ -49,6 +53,8 @@ export function createSystemRouter(
       sections: allSections,
       items: allItems,
       kits: allKits,
+      fits: fits.list(),
+      about: context.about,
     });
   });
 

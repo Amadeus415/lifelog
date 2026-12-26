@@ -9,7 +9,22 @@ if (args[0] === 'auth') {
   let input = '';
   for await (const chunk of process.stdin) input += chunk;
   const { content } = JSON.parse(input).message;
-  if (args.includes('--json-schema')) {
+  const system = args[args.indexOf('--system-prompt') + 1];
+  if (args[args.indexOf('--json-schema') + 1]?.includes('"pieces"')) {
+    // Repeats what it was told, so tests can check that it reached Claude.
+    const about = system.match(/in their own words:\n(.*)/)[1];
+    const piece = (name, item) => ({ name, item, fit: 'too-loose', note: 'The shoulders drop.' });
+    say({
+      type: 'result',
+      is_error: false,
+      structured_output: {
+        summary: `${about} / ${content.at(-1).text}`,
+        pieces: [piece('Jacket', 'i1'), piece('Mystery hat', 'i999')],
+        tips: ['Try a size down.'],
+        gaps: [{ name: 'Brown belt', why: 'Ties it together.' }],
+      },
+    });
+  } else if (args.includes('--json-schema')) {
     const thing = (title, box, extra = {}) => ({
       title, box, brand: 'Acme', color: 'red', size: '', season: 'winter', tags: ['Rain Jacket', 'shell'],
       sections: ['hiking', 'not-a-section'], notes: 'Waterproof.', worn: false, turn: 0, ...extra,

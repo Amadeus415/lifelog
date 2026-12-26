@@ -8,6 +8,7 @@ import { sameSiteWrites } from './middleware/sameSite.ts';
 import { createWebApp } from './middleware/webApp.ts';
 import { createAiRouter } from './routes/ai.ts';
 import { createCatalogueRouter } from './routes/catalogue.ts';
+import { createFitsRouter } from './routes/fits.ts';
 import { createGooglePhotosRouter } from './routes/googlePhotos.ts';
 import { createIntakeRouter } from './routes/intake.ts';
 import { createItemsRouter } from './routes/items.ts';
@@ -17,6 +18,8 @@ import { createSectionsRouter } from './routes/sections.ts';
 import { createSystemRouter } from './routes/system.ts';
 import { Advisor } from './services/advisor.ts';
 import { Claude } from './services/claude.ts';
+import { PersonalContext } from './services/context.ts';
+import { FitService } from './services/fits.ts';
 import { GooglePhotosService } from './services/googlePhotos.ts';
 import { IntakeService } from './services/intake.ts';
 import { ItemService } from './services/items.ts';
@@ -24,6 +27,7 @@ import { KitService } from './services/kits.ts';
 import { MediaService } from './services/media.ts';
 import { SectionService } from './services/sections.ts';
 import { Studio } from './services/studio.ts';
+import { Stylist } from './services/stylist.ts';
 import { WantService } from './services/wants.ts';
 
 export interface LifelogAppContext {
@@ -39,6 +43,8 @@ export interface LifelogAppContext {
     googlePhotos: GooglePhotosService;
     intake: IntakeService;
     wants: WantService;
+    fits: FitService;
+    stylist: Stylist;
   };
   ready: Promise<void>;
   close: () => void;
@@ -57,9 +63,15 @@ export function createApp(overrides: Partial<AppConfig> = {}): LifelogAppContext
   const claude = new Claude(db, config);
   const intake = new IntakeService(items, media, sections, claude);
   const wants = new WantService(db);
-  const advisor = new Advisor(claude, items, sections, kits, wants);
+  const fits = new FitService(db, media);
+  const context = new PersonalContext(db, items, kits, wants, fits);
+  const advisor = new Advisor(claude, context, sections);
+  const stylist = new Stylist(claude, context, fits, media);
 
-  const ready = seeder.ensureInitialSeed().then(() => intake.resume());
+  const ready = seeder.ensureInitialSeed().then(() => {
+    intake.resume();
+    stylist.resume();
+  });
 
   const app = express();
   app.disable('x-powered-by');
@@ -78,14 +90,15 @@ export function createApp(overrides: Partial<AppConfig> = {}): LifelogAppContext
 
   // Versioned REST API
   const api = express.Router();
-  api.use('/', createSystemRouter(db, sections, items, kits, seeder));
-  api.use('/catalogue', createCatalogueRouter(db, items, sections, kits, wants));
+  api.use('/', createSystemRouter(db, sections, items, kits, fits, context, seeder));
+  api.use('/catalogue', createCatalogueRouter(db, items, sections, kits, wants, fits, context));
   api.use('/sections', createSectionsRouter(sections));
   api.use('/photos', createPhotosRouter(media, items, config));
-  api.use('/', createAiRouter(claude, advisor, wants));
+  api.use('/', createAiRouter(claude, advisor, context, wants));
   api.use('/intake', createIntakeRouter(intake, config));
   api.use('/items', createItemsRouter(items, media, intake, config));
   api.use('/kits', createKitsRouter(kits));
+  api.use('/fits', createFitsRouter(fits, stylist, config));
   api.use('/integrations/google-photos', createGooglePhotosRouter(googlePhotos, items, media, intake));
 
   api.use((_req, _res, next) => {
@@ -105,10 +118,11 @@ export function createApp(overrides: Partial<AppConfig> = {}): LifelogAppContext
     app,
     db,
     config,
-    services: { media, sections, items, kits, seeder, googlePhotos, intake, wants },
+    services: { media, sections, items, kits, seeder, googlePhotos, intake, wants, fits, stylist },
     ready,
     close: () => {
       intake.stop();
+      stylist.stop();
       db.close();
     },
   };
