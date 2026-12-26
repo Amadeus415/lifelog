@@ -45,6 +45,7 @@ Items can belong to **any number of sections** (e.g., a sun hoodie in `hiking` +
 ## Adding From Photos
 
 - `POST /api/v1/intake` — Multipart upload of one item's `photos` (max 12), with optional comma-separated `sectionIds`. Answers `202 { item }` at once, then cleans up, names, tags and files it in the background. One photo of several things becomes several items.
+- `POST /api/v1/intake/words` — `{ text, sectionIds? }`, such as "navy sweatpants, medium". Answers `202 { item }` at once with the words as its title, then works out the details in the background. Several things become several items. The words stay on the item as `said`.
 - `POST /api/v1/items/:id/fill-in` — Runs the same step again on an existing item. Only blanks are filled.
 
 Follow progress on the item: `intake` is `working`, `failed` (with the reason in `intakeError`) or `null` when done.
