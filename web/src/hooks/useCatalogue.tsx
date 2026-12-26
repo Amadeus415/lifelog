@@ -30,7 +30,7 @@ interface CatalogueValue {
   retry: () => Promise<void>;
   /** The server can't be reached, so this is the last copy. */
   offline: boolean;
-  /** New photos kept on this device until they can be sent. */
+  /** New photos and descriptions kept on this device until they can be sent. */
   waiting: number;
 
   wants: Want[];
@@ -42,6 +42,8 @@ interface CatalogueValue {
   createItem: (fields: ItemFields) => Promise<Item | null>;
   /** Adds one item from photos of it. Details arrive in the background. 'waiting' if it will be sent later. */
   addFromPhotos: (photos: File[], sectionIds: string[]) => Promise<Item | 'waiting' | null>;
+  /** The same from a few words, such as "navy sweatpants, medium". */
+  addFromWords: (text: string, sectionIds: string[]) => Promise<Item | 'waiting' | null>;
   fillIn: (id: string) => Promise<boolean>;
   updateItem: (id: string, patch: ItemPatch) => Promise<boolean>;
   removeItem: (id: string) => Promise<boolean>;
@@ -175,14 +177,15 @@ export function CatalogueProvider({ children }: { children: ReactNode }) {
     if (status !== 'ready' || offline || !waiting || sending.current) return;
     sending.current = true;
     void (async () => {
-      for (const { id, photos, sectionIds, wornOn } of await outbox.list()) {
+      for (const { id, photos, sectionIds, wornOn, words } of await outbox.list()) {
         try {
           if (wornOn) await api.fits.create(photos[0]!, wornOn);
+          else if (words) await api.items.fromWords(words, sectionIds);
           else await api.items.fromPhotos(photos, sectionIds);
         } catch (err) {
-          // Only a photo the server turned down is given up on. Anything else is tried again after the next look.
+          // Only something the server turned down is given up on. Anything else is tried again after the next look.
           if (!(err instanceof ApiError) || err.status < 400 || err.status >= 500) return setOffline(true);
-          toast(err instanceof Error ? err.message : 'A photo couldn’t be added.', { tone: 'error' });
+          toast(err instanceof Error ? err.message : 'Something you added couldn’t be saved.', { tone: 'error' });
         }
         await outbox.remove(id);
         setWaiting((n) => n - 1);
@@ -252,7 +255,7 @@ export function CatalogueProvider({ children }: { children: ReactNode }) {
     /** New things don't wait on each other. */
     const newKey = () => `new:${edits.current}`;
 
-    /** Holds on to photos that couldn't be sent because the server is out of reach. */
+    /** Holds on to anything new that couldn't be sent because the server is out of reach. */
     const keepForLater = async (err: unknown, kept: Parameters<typeof outbox.add>[0]) => {
       if (!isUnreachable(err)) throw err;
       // No room to keep it, or a private window: the first error says it best.
@@ -312,6 +315,11 @@ export function CatalogueProvider({ children }: { children: ReactNode }) {
       async addFromPhotos(photos: File[], sectionIds: string[]) {
         const send = () =>
           api.items.fromPhotos(photos, sectionIds).catch((err: unknown) => keepForLater(err, { photos, sectionIds }));
+        return save(newKey(), send, (item) => item !== 'waiting' && putItem(item));
+      },
+
+      async addFromWords(text: string, sectionIds: string[]) {
+        const send = () => api.items.fromWords(text, sectionIds).catch((err: unknown) => keepForLater(err, { photos: [], sectionIds, words: text }));
         return save(newKey(), send, (item) => item !== 'waiting' && putItem(item));
       },
 

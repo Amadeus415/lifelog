@@ -125,7 +125,9 @@ export const api = {
       for (const photo of photos) form.append('photos', photo);
       return request<{ item: Item }>('POST', '/intake', form).then((r) => r.item);
     },
-    /** Looks at the photos again and fills in whatever is blank. */
+    /** Something described in words. It comes back at once, then gets named and filed in the background. */
+    fromWords: (text: string, sectionIds: string[]) => request<{ item: Item }>('POST', '/intake/words', { text, sectionIds }).then((r) => r.item),
+    /** Looks at the photos, or reads the words, again and fills in whatever is blank. */
     fillIn: (id: string) => request<{ item: Item }>('POST', `/items/${id}/fill-in`).then((r) => r.item),
     update: (id: string, patch: ItemPatch) =>
       request<{ item: Item }>('PATCH', `/items/${id}`, patch).then((r) => r.item),

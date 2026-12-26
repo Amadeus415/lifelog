@@ -191,12 +191,12 @@ function Content({ item, dirty, onDirty }: { item: Item; dirty: boolean; onDirty
               <h2 className="title text-[1.75rem] text-pretty">{item.title}</h2>
               {item.intake === 'working' && (
                 <p role="status" className="mt-3 flex items-center gap-2 text-ink-2">
-                  <LoaderCircle className="size-4 shrink-0 animate-spin text-accent" /> Filling in the details from the photo
+                  <LoaderCircle className="size-4 shrink-0 animate-spin text-accent" /> Filling in the details
                 </p>
               )}
               {item.intake === 'failed' && (
                 <div className="mt-4 rounded-xl bg-rail p-4">
-                  <p className="text-pretty text-ink-2">{item.intakeError || 'The details couldn’t be filled in from the photo.'}</p>
+                  <p className="text-pretty text-ink-2">{item.intakeError || 'The details couldn’t be filled in.'}</p>
                   <Button icon={RotateCw} className="mt-3" onClick={() => void fillIn(item.id)}>
                     Try again
                   </Button>
