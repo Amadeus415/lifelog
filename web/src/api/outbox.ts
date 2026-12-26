@@ -1,5 +1,5 @@
 /**
- * Photos taken while Lifelog couldn't be reached. They're kept on this device, through restarts,
+ * Photos taken, and things described, while Lifelog couldn't be reached. They're kept on this device, through restarts,
  * until they can be sent.
  */
 export interface Waiting {
@@ -8,6 +8,8 @@ export interface Waiting {
   sectionIds: string[];
   /** Set when it's a photo of an outfit being worn, not of a new item. */
   wornOn?: string;
+  /** Set when it was described instead of photographed. */
+  words?: string;
 }
 
 interface StoredPhoto {
@@ -21,6 +23,7 @@ interface StoredRecord {
   photos: Array<StoredPhoto | File>;
   sectionIds: string[];
   wornOn?: string;
+  words?: string;
 }
 
 const STORE = 'photos';

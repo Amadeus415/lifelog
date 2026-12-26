@@ -1,5 +1,5 @@
-import { Camera, ChevronLeft, ChevronRight, CircleAlert, ImagePlus, LoaderCircle, PencilLine, RotateCw, type LucideIcon } from 'lucide-react';
-import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
+import { ArrowUp, Camera, ChevronLeft, ChevronRight, CircleAlert, ImagePlus, LoaderCircle, PencilLine, RotateCw, type LucideIcon } from 'lucide-react';
+import { useEffect, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from 'react';
 import { useAiStatus } from '../../hooks/useAi';
 import { useCatalogue } from '../../hooks/useCatalogue';
 import { useLocation } from '../../hooks/useRouter';
@@ -149,17 +149,18 @@ function FromPhotos({ initialFiles, onTypeItIn }: { initialFiles: File[]; onType
         <Capture compact={count > 0} onFiles={receive}>
           Lifelog cleans up the photo, then names, tags and files the item. Lay several things out in one photo and each becomes its own item.
         </Capture>
+        <Describe sectionIds={sectionIds} />
         <div className="mt-2 flex flex-wrap justify-center gap-x-1">
           <Button variant="ghost" className="!px-3" icon={GooglePhotosIcon} onClick={() => openDialog({ type: 'google-photos', initialSectionIds: sectionIds })}>
             Google Photos
           </Button>
           <Button variant="ghost" className="!px-3" icon={PencilLine} onClick={onTypeItIn}>
-            Without a photo
+            Fill in a form
           </Button>
         </div>
         {ai && !ai.ready && (
           <p className="mt-3 rounded-xl bg-rail px-4 py-3 text-[0.8125rem] text-pretty text-ink-2">
-            Photos will be cleaned up, but you’ll need to name and tag items yourself. {ai.reason}
+            Photos will be cleaned up and descriptions kept as they are, but you’ll need to fill in the details yourself. {ai.reason}
           </p>
         )}
         {count > 0 && (
@@ -209,13 +210,65 @@ function FromPhotos({ initialFiles, onTypeItIn }: { initialFiles: File[]; onType
   );
 }
 
+/** Type or dictate what it is. Phones and laptops both dictate into any text field, so there's no recorder of our own. */
+function Describe({ sectionIds }: { sectionIds: string[] }) {
+  const { addFromWords } = useCatalogue();
+  const { toast } = useUI();
+  const [text, setText] = useState('');
+  const [sending, setSending] = useState(false);
+
+  const submit = async (event?: FormEvent) => {
+    event?.preventDefault();
+    if (!text.trim() || sending) return;
+    setSending(true);
+    const item = await addFromWords(text.trim(), sectionIds);
+    setSending(false);
+    if (!item) return; // Already reported; the words stay so they can be sent again.
+    setText('');
+    if (item === 'waiting') toast('Kept on this device. It’s added when Lifelog is back in reach.');
+  };
+
+  return (
+    <form onSubmit={(e) => void submit(e)} className="mt-5">
+      <div className="flex items-end gap-2 rounded-3xl border border-line-strong bg-canvas py-1 pr-1 pl-4 transition focus-within:border-accent focus-within:ring-4 focus-within:ring-accent/10">
+        <textarea
+          rows={1}
+          value={text}
+          readOnly={sending}
+          maxLength={2000}
+          enterKeyHint="send"
+          aria-label="Describe what to add"
+          placeholder="Navy sweatpants, medium"
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return;
+            e.preventDefault();
+            void submit();
+          }}
+          className="[field-sizing:content] max-h-32 min-w-0 flex-1 resize-none self-center bg-transparent py-1.5"
+        />
+        <button
+          type="submit"
+          aria-label="Add from description"
+          title="Add"
+          disabled={!text.trim() || sending}
+          className="grid size-10 shrink-0 place-items-center rounded-full bg-accent text-on-accent transition active:scale-90 disabled:opacity-35 lg:size-9"
+        >
+          {sending ? <LoaderCircle className="size-4 animate-spin" /> : <ArrowUp className="size-5" strokeWidth={2.2} />}
+        </button>
+      </div>
+      <p className="mt-2 text-center text-[0.8125rem] text-pretty text-ink-3">Or describe it. To say it out loud, use the microphone on your keyboard.</p>
+    </form>
+  );
+}
+
 function Added({ item, onOpen }: { item: Item; onOpen: () => void }) {
   const working = item.intake === 'working';
   return (
     <button type="button" onClick={onOpen} disabled={working} className="group flex w-full items-center gap-4 py-3 text-left disabled:cursor-default">
       <ItemThumb item={item} className="aspect-[3/4] w-15 rounded-lg" />
       {working ? (
-        <Step>{item.primaryPhoto?.look === 'clean' ? 'Working out what it is' : 'Cleaning up the photo'}</Step>
+        <Step>{!item.photos.length ? `Filing “${item.title}”` : item.primaryPhoto?.look === 'clean' ? 'Working out what it is' : 'Cleaning up the photo'}</Step>
       ) : (
         <>
           <span className="min-w-0 flex-1 animate-[fade-in_0.4s]">
@@ -240,7 +293,7 @@ function Added({ item, onOpen }: { item: Item; onOpen: () => void }) {
 
 const Step = ({ children }: { children: string }) => (
   <span className="flex min-w-0 flex-1 items-center gap-2 text-ink-2" role="status">
-    <LoaderCircle className="size-4 shrink-0 animate-spin text-accent" /> {children}
+    <LoaderCircle className="size-4 shrink-0 animate-spin text-accent" /> <span className="line-clamp-2">{children}</span>
   </span>
 );
 

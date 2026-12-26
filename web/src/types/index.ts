@@ -72,6 +72,8 @@ export interface Item {
   /** 'working' while a new item is being cleaned up and tagged; 'failed' if it still needs details. */
   intake: 'working' | 'failed' | null;
   intakeError: string;
+  /** The words it was added with, or '' if it wasn't described. */
+  said: string;
   createdAt: string;
   updatedAt: string;
 }
