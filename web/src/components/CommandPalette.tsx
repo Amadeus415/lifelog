@@ -1,4 +1,4 @@
-import { Heart, Layers, Lightbulb, Moon, Plus, Scale, Search, Settings2, Shapes, Sun, type LucideIcon } from 'lucide-react';
+import { Heart, Layers, Lightbulb, Moon, PersonStanding, Plus, Scale, Search, Settings2, Shapes, Sun, UserRound, type LucideIcon } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useCatalogue } from '../hooks/useCatalogue';
 import { usePreferences } from '../hooks/usePreferences';
@@ -48,10 +48,13 @@ function Body() {
     });
     const actions = [
       action('add', 'Add items', Plus, () => openDialog({ type: 'add' })),
+      action('add-fit', 'Add a fit', PersonStanding, () => openDialog({ type: 'add-fit' })),
       action('google-photos', 'Import from Google Photos', GooglePhotosIcon, () => openDialog({ type: 'google-photos' })),
       action('new-kit', 'New outfit or kit', Layers, () => openDialog({ type: 'kit-form' })),
       action('new-section', 'New section', Shapes, () => openDialog({ type: 'section-form' })),
       action('ask', 'Ask what you’re missing', Lightbulb, () => navigate('/ask')),
+      action('fits', 'Go to fits', PersonStanding, () => navigate('/fits')),
+      action('about', 'About you: sizes and style', UserRound, () => openDialog({ type: 'about' })),
       action('favorites', 'Go to favorites', Heart, () => navigate('/favorites')),
       action('theme', `Toggle theme to ${theme === 'dark' ? 'light' : 'dark'}`, theme === 'dark' ? Sun : Moon, toggleTheme),
       action('unit', `Switch weights to ${unit === 'g' ? 'ounces and pounds (oz)' : 'grams (g)'}`, Scale, toggleUnit),

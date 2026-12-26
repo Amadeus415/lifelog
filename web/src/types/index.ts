@@ -84,6 +84,31 @@ export interface Want {
   createdAt: string;
 }
 
+export type FitVerdict = 'too-tight' | 'close' | 'right' | 'relaxed' | 'too-loose' | 'unclear';
+
+export interface FitFeedback {
+  summary: string;
+  pieces: Array<{ name: string; itemId: string | null; fit: FitVerdict; note: string }>;
+  tips: string[];
+  gaps: Array<{ name: string; why: string }>;
+}
+
+/** One photo of you wearing your clothes. */
+export interface Fit {
+  id: string;
+  photo: Photo;
+  /** YYYY-MM-DD */
+  wornOn: string;
+  note: string;
+  itemIds: string[];
+  feedback: FitFeedback | null;
+  /** 'working' while Claude is looking; 'failed' with the reason in feedbackError. */
+  feedbackState: 'working' | 'failed' | null;
+  feedbackError: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface KitEntry {
   item: Item;
   quantity: number;
@@ -138,6 +163,8 @@ export interface ItemFields {
 export type ItemPatch = Partial<
   ItemFields & { status: ItemStatus; favorite: boolean; photoIds: string[]; primaryPhotoId: string | null }
 >;
+
+export type FitPatch = Partial<Pick<Fit, 'wornOn' | 'note' | 'itemIds'>>;
 
 export interface SectionFields {
   name: string;

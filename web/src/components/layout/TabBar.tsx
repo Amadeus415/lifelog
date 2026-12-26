@@ -1,14 +1,13 @@
-import { Ellipsis, Layers, LayoutGrid, Lightbulb, Plus, type LucideIcon } from 'lucide-react';
+import { Layers, LayoutGrid, Lightbulb, PersonStanding, Plus, type LucideIcon } from 'lucide-react';
 import { useLocation } from '../../hooks/useRouter';
-import { useUI } from '../../hooks/useUI';
+import { onFits } from '../../hooks/useUI';
 import { haptic } from '../../utils/device';
 import { cx } from '../../utils/format';
 import { follow } from './Rail';
 
-/** Phone navigation. The middle button adds photos. */
+/** Phone navigation. The middle button adds photos. Everything else is under More, in the top bar. */
 export function TabBar({ onAdd }: { onAdd: () => void }) {
   const { path } = useLocation();
-  const { openDialog } = useUI();
   return (
     <nav
       aria-label="Main"
@@ -18,7 +17,7 @@ export function TabBar({ onAdd }: { onAdd: () => void }) {
       <Tab to="/outfits" icon={Layers} label="Outfits" active={path.startsWith('/outfits')} />
       <button
         type="button"
-        aria-label="Add items"
+        aria-label={onFits(path) ? 'Add a fit' : 'Add items'}
         onClick={() => {
           haptic();
           onAdd();
@@ -27,11 +26,8 @@ export function TabBar({ onAdd }: { onAdd: () => void }) {
       >
         <Plus className="size-7" strokeWidth={2} />
       </button>
+      <Tab to="/fits" icon={PersonStanding} label="Fits" active={onFits(path)} />
       <Tab to="/ask" icon={Lightbulb} label="Ask" active={path === '/ask'} />
-      <button type="button" onClick={() => openDialog({ type: 'settings' })} className={tabClass(path === '/favorites' || path === '/sections')}>
-        <Ellipsis className="size-[1.35rem]" strokeWidth={1.7} />
-        More
-      </button>
     </nav>
   );
 }

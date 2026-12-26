@@ -3,6 +3,8 @@ import type {
   AnswerBlock,
   BulkAction,
   ChatMessage,
+  Fit,
+  FitPatch,
   GooglePhotosCredentials,
   GooglePhotosImport,
   GooglePhotosStatus,
@@ -48,6 +50,9 @@ export interface Catalogue {
   sections: Section[];
   kits: Kit[];
   wants: Want[];
+  /** Missing from copies the iPhone app kept before fits existed. */
+  fits?: Fit[];
+  about?: string;
 }
 
 export const isUnreachable = (err: unknown) => err instanceof ApiError && err.code === 'UNREACHABLE';
@@ -168,6 +173,21 @@ export const api = {
     resetChecklist: (id: string) =>
       request<{ kit: Kit }>('POST', `/kits/${id}/reset-checklist`).then((r) => r.kit),
   },
+
+  fits: {
+    create: (photo: File, wornOn: string) => {
+      const form = new FormData();
+      form.set('wornOn', wornOn);
+      form.append('photo', photo);
+      return request<{ fit: Fit }>('POST', '/fits', form).then((r) => r.fit);
+    },
+    update: (id: string, patch: FitPatch) => request<{ fit: Fit }>('PATCH', `/fits/${id}`, patch).then((r) => r.fit),
+    /** Comes back at once; the feedback arrives on the fit in the background. */
+    getFeedback: (id: string) => request<{ fit: Fit }>('POST', `/fits/${id}/feedback`).then((r) => r.fit),
+    remove: (id: string) => request<void>('DELETE', `/fits/${id}`),
+  },
+
+  saveAbout: (about: string) => request<{ about: string }>('PUT', '/about', { about }).then((r) => r.about),
 
   googlePhotos: {
     status: () => request<GooglePhotosStatus>('GET', `${GOOGLE_PHOTOS}/status`),

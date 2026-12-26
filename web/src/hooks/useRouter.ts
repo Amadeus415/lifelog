@@ -64,4 +64,5 @@ export function setParams(patch: Record<string, string | null>, options?: { repl
 }
 
 export const sectionPath = (slug: string) => `/?section=${encodeURIComponent(slug)}`;
+export const fitPath = (id: string) => `/fits/${id}`;
 export const kitPath = (id: string) => `/outfits/${id}`;

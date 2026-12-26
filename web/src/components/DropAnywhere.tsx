@@ -2,12 +2,14 @@ import { Images } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { looksLikeGooglePhotosShareUrl } from '../hooks/useGooglePhotos';
 import { overlayOpen } from '../hooks/useOverlay';
-import { useUI } from '../hooks/useUI';
+import { useLocation } from '../hooks/useRouter';
+import { addDialog, onFits, useUI } from '../hooks/useUI';
 import { isPhoto } from '../utils/photos';
 
 /** Drop or paste photos (or a Google Photos share link) anywhere in the window to start adding them. */
 export function DropAnywhere() {
   const { openDialog } = useUI();
+  const { path } = useLocation();
   const [over, setOver] = useState(false);
 
   useEffect(() => {
@@ -25,7 +27,7 @@ export function DropAnywhere() {
       setOver(false);
       if (!hasFiles(e) || e.defaultPrevented) return;
       e.preventDefault();
-      if (!overlayOpen()) openDialog({ type: 'add', files: [...e.dataTransfer!.files] });
+      if (!overlayOpen()) openDialog(addDialog(path, [...e.dataTransfer!.files]));
     };
     const onPaste = (e: ClipboardEvent) => {
       if (e.defaultPrevented || overlayOpen()) return;
@@ -35,7 +37,7 @@ export function DropAnywhere() {
       const files = [...(e.clipboardData?.files ?? [])].filter(isPhoto);
       if (files.length > 0) {
         e.preventDefault();
-        openDialog({ type: 'add', files });
+        openDialog(addDialog(path, files));
         return;
       }
 
@@ -55,14 +57,14 @@ export function DropAnywhere() {
       window.removeEventListener('drop', onDrop);
       window.removeEventListener('paste', onPaste);
     };
-  }, [openDialog]);
+  }, [openDialog, path]);
 
   if (!over) return null;
   return (
     <div className="pointer-events-none fixed inset-3 z-[60] grid animate-[fade-in_0.15s] place-items-center rounded-3xl border-2 border-dashed border-accent bg-canvas/85 backdrop-blur-sm">
       <div className="flex flex-col items-center gap-4">
         <Images className="size-10 text-accent" strokeWidth={1.3} />
-        <p className="title text-3xl">Drop to add to your catalogue</p>
+        <p className="title text-3xl">Drop to add to your {onFits(path) ? 'fits' : 'catalogue'}</p>
       </div>
     </div>
   );

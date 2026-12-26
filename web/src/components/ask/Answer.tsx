@@ -50,7 +50,7 @@ function Part({ block, onAsk }: { block: AnswerBlock; onAsk?: (question: string)
   }
 }
 
-function ItemStrip({ ids }: { ids: string[] }) {
+export function ItemStrip({ ids }: { ids: string[] }) {
   const { itemsById } = useCatalogue();
   const { openItem } = useUI();
   const items = ids.flatMap((id) => itemsById.get(id) ?? []);
