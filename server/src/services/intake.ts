@@ -12,7 +12,8 @@ const AT_ONCE = 3;
 const MAX_PHOTOS_SHOWN = 4;
 const MAX_PER_PHOTO = 24;
 
-interface Sighting {
+/** What can be known about an item, from a photo or from words. */
+interface Details {
   title: string;
   brand: string;
   color: string;
@@ -21,10 +22,15 @@ interface Sighting {
   tags: string[];
   sections: string[];
   notes: string;
+}
+
+interface Sighting extends Details {
   box: number[];
   worn: boolean;
   turn: number;
 }
+
+const titleFromWords = (said: string) => said.replace(/\s+/g, ' ').slice(0, 140).trim();
 
 /**
  * Takes a photo and does the rest. A new item appears straight away with the photo as taken; in the
@@ -57,10 +63,15 @@ export class IntakeService {
     return this.start(item.id);
   }
 
+  /** One new item, or several, from a few words. The words stand in as its title until they've been read. */
+  describe(said: string, sectionIds: string[]): ItemDTO {
+    return this.start(this.items.create({ title: titleFromWords(said), sectionIds }, { said }).id);
+  }
+
   /** Cleans up and fills in an item in the background. Only blanks are filled; nothing typed is replaced. */
   start(itemId: string): ItemDTO {
     const item = this.items.getById(itemId);
-    if (!item.photos.length) throw badRequest('Add a photo first');
+    if (!item.photos.length && !item.said) throw badRequest('Add a photo first');
     this.items.setIntake(itemId, 'working');
     if (!this.queue.includes(itemId)) this.queue.push(itemId);
     this.next();
@@ -101,6 +112,17 @@ export class IntakeService {
 
   private async process(itemId: string): Promise<void> {
     const item = this.items.getById(itemId);
+    if (!item.photos.length) {
+      const [first, ...others] = await this.read(item.said);
+      if (!first) throw badRequest('Claude couldn’t find anything to add in those words.');
+      this.fillIn(itemId, first);
+      for (const other of others) {
+        const { id } = this.items.create({ title: PLACEHOLDER_TITLE, sectionIds: item.sections.map((s) => s.id) }, { said: item.said });
+        this.fillIn(id, other);
+      }
+      this.items.setIntake(itemId, null);
+      return;
+    }
     // An item that already has a name is only having its blanks filled in: leave its photos be.
     const isNew = item.title === PLACEHOLDER_TITLE;
 
@@ -132,8 +154,6 @@ export class IntakeService {
   }
 
   private async look(item: ItemDTO, maySplit: boolean): Promise<Sighting[]> {
-    const sections = this.sections.list();
-    const tags = this.items.listAllTags().slice(0, 80).map((t) => t.name);
     const shown = await Promise.all(item.photos.slice(0, MAX_PHOTOS_SHOWN).map((p) => this.media.forClaude(p.id)));
     const { width, height } = shown[0]!;
 
@@ -149,8 +169,7 @@ title: what it is, in 2 to 5 words, the way a shop would name it. Leave out the 
 brand: only when a logo, label or unmistakable design shows it, otherwise "".
 color: one or two plain words, starting with a capital. size: only if a label shows it, otherwise "".
 season: "all-season" unless it only makes sense in one.
-tags: 3 to 6, lowercase, hyphenated. Cover its type, material and use. Reuse these existing tags where they fit: ${tags.join(', ') || 'none yet'}.
-sections: slugs of every section it truly belongs in, from: ${sections.map((s) => `${s.slug} (${s.name}${s.description && `: ${s.description}`})`).join('; ')}.
+${this.filing()}
 notes: one short sentence on material, features or wear worth remembering that the other fields don't say. Only what you can see. "" if nothing.
 box: [left, top, right, bottom] in absolute pixels of the first photo, around all of the item.
 worn: true if someone is wearing it in the first photo.
@@ -164,7 +183,7 @@ turn: degrees clockwise the first photo must be turned for the item to stand the
           type: 'image' as const,
           source: { type: 'base64' as const, media_type: 'image/jpeg' as const, data: photo.jpeg.toString('base64') },
         })),
-        { type: 'text', text: `The first photo is ${width} by ${height} pixels.` },
+        { type: 'text', text: `The first photo is ${width} by ${height} pixels.${item.said && ` They described it as: ${item.said}`}` },
       ],
     });
     return items.slice(0, maySplit ? MAX_PER_PHOTO : 1).map((seen) => ({
@@ -173,11 +192,41 @@ turn: degrees clockwise the first photo must be turned for the item to stand the
     }));
   }
 
-  private fillIn(itemId: string, seen: Sighting): void {
+  /** Works out what someone means by a few typed or spoken words. */
+  private async read(said: string): Promise<Details[]> {
+    const system = `Someone is adding things they own to their catalogue of clothes and gear by typing or dictating. Turn their words into items.
+
+Return one item for each different thing. Several of the same thing are one item, with how many in notes. Usually there is one. If the words name nothing to own, return none.
+The words may be misheard or misspelled: correct brand names and terms when it is clear what they mean, such as "aritizia" to "Aritzia".
+Record only what they say. Leave anything they don't mention as "", and never add a brand, size, color, material, cut or neckline they didn't say, in the title or tags either.
+
+title: what it is, in 1 to 5 words, using theirs. Leave out the brand, size and color, but keep a model name.
+brand: as the brand writes it. color: one or two plain words, starting with a capital.
+size: the usual short form, such as "M" for medium or "32x32".
+season: "all-season" unless they say, or it only makes sense in one.
+${this.filing()}
+notes: anything else they said that the other fields don't hold, such as men's or women's, condition or where it's from, as a short phrase. "" if nothing.`;
+    const { items } = await this.claude.askFor<{ items: Details[] }>(WORDS_SCHEMA, {
+      system,
+      effort: 'low',
+      content: [{ type: 'text', text: said }],
+    });
+    return items.slice(0, MAX_PER_PHOTO);
+  }
+
+  /** How to tag and file things so they sit with what's already there. */
+  private filing(): string {
+    const tags = this.items.listAllTags().slice(0, 80).map((t) => t.name);
+    const sections = this.sections.list().map((s) => `${s.slug} (${s.name}${s.description && `: ${s.description}`})`);
+    return `tags: 3 to 6, lowercase, hyphenated. Cover its type, material and use, as far as they are known. Reuse these existing tags where they fit: ${tags.join(', ') || 'none yet'}.
+sections: slugs of every section it truly belongs in, from: ${sections.join('; ')}.`;
+  }
+
+  private fillIn(itemId: string, seen: Details): void {
     const now = this.items.getById(itemId);
     const sectionIds = this.sections.resolveSectionIds(seen.sections);
     this.items.update(itemId, {
-      ...(now.title === PLACEHOLDER_TITLE && seen.title.trim() && { title: seen.title.trim().slice(0, 140) }),
+      ...((now.title === PLACEHOLDER_TITLE || (now.said && now.title === titleFromWords(now.said))) && seen.title.trim() && { title: seen.title.trim().slice(0, 140) }),
       brand: now.brand || seen.brand.trim().slice(0, 100),
       color: now.color || seen.color.trim().slice(0, 60),
       size: now.size || seen.size.trim().slice(0, 40),
@@ -212,31 +261,28 @@ function readBox(box: number[]): Bounds | null {
 }
 
 const text = { type: 'string' };
-const SCHEMA = {
+const DETAILS = {
+  title: text,
+  brand: text,
+  color: text,
+  size: text,
+  season: { enum: SEASONS },
+  tags: { type: 'array', items: text },
+  sections: { type: 'array', items: text },
+  notes: text,
+};
+const listOf = (properties: object) => ({
   type: 'object',
   additionalProperties: false,
   required: ['items'],
   properties: {
-    items: {
-      type: 'array',
-      items: {
-        type: 'object',
-        additionalProperties: false,
-        required: ['title', 'brand', 'color', 'size', 'season', 'tags', 'sections', 'notes', 'box', 'worn', 'turn'],
-        properties: {
-          title: text,
-          brand: text,
-          color: text,
-          size: text,
-          season: { enum: SEASONS },
-          tags: { type: 'array', items: text },
-          sections: { type: 'array', items: text },
-          notes: text,
-          box: { type: 'array', items: { type: 'integer' }, minItems: 4, maxItems: 4 },
-          worn: { type: 'boolean' },
-          turn: { enum: [0, 90, 180, 270] },
-        },
-      },
-    },
+    items: { type: 'array', items: { type: 'object', additionalProperties: false, required: Object.keys(properties), properties } },
   },
-};
+});
+const WORDS_SCHEMA = listOf(DETAILS);
+const SCHEMA = listOf({
+  ...DETAILS,
+  box: { type: 'array', items: { type: 'integer' }, minItems: 4, maxItems: 4 },
+  worn: { type: 'boolean' },
+  turn: { enum: [0, 90, 180, 270] },
+});

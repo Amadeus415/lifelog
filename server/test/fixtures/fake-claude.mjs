@@ -24,6 +24,12 @@ if (args[0] === 'auth') {
         gaps: [{ name: 'Brown belt', why: 'Ties it together.' }],
       },
     });
+  } else if (args.includes('--json-schema') && !args[args.indexOf('--json-schema') + 1].includes('"box"')) {
+    // One item for each "and".
+    const items = content[0].text.split(' and ').map((title) => ({
+      title: `Tidy ${title}`, brand: 'Aritzia', color: 'Navy', size: 'M', season: 'all-season', tags: ['sweatpants'], sections: ['clothes'], notes: '',
+    }));
+    say({ type: 'result', is_error: false, structured_output: { items } });
   } else if (args.includes('--json-schema')) {
     const thing = (title, box, extra = {}) => ({
       title, box, brand: 'Acme', color: 'red', size: '', season: 'winter', tags: ['Rain Jacket', 'shell'],
