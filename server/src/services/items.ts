@@ -32,6 +32,7 @@ interface ItemRow {
   is_demo: number;
   intake: string;
   intake_error: string;
+  said: string;
   created_at: string;
   updated_at: string;
 }
@@ -198,7 +199,7 @@ export class ItemService {
       photoIds?: string[];
       primaryPhotoId?: string | null;
     },
-    options: { isDemo?: boolean } = {},
+    options: { isDemo?: boolean; said?: string } = {},
   ): ItemDTO {
     const id = crypto.randomUUID();
     const now = nowIso();
@@ -216,8 +217,8 @@ export class ItemService {
         .prepare(
           `INSERT INTO items (
             id, title, notes, brand, color, size, weight_grams, season, status,
-            favorite, tags_json, primary_photo_id, is_demo, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            favorite, tags_json, primary_photo_id, is_demo, said, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           id,
@@ -233,6 +234,7 @@ export class ItemService {
           JSON.stringify(tags),
           initialPrimary,
           options.isDemo ? 1 : 0,
+          options.said ?? '',
           now,
           now,
         );
@@ -601,6 +603,7 @@ export class ItemService {
         isDemo: Boolean(row.is_demo),
         intake: row.intake === 'working' || row.intake === 'failed' ? row.intake : null,
         intakeError: row.intake_error,
+        said: row.said,
         createdAt: row.created_at,
         updatedAt: row.updated_at,
       };

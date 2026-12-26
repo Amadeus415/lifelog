@@ -90,6 +90,8 @@ export interface ItemDTO {
   isDemo: boolean;
   intake: IntakeState;
   intakeError: string;
+  /** The words it was added with, or '' if it wasn't described. */
+  said: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -286,6 +288,11 @@ export const UpdatePhotoSchema = z.object({
 export const CreateWantSchema = z.object({
   name: z.string().trim().min(1, 'Name is required').max(140),
   why: z.string().trim().max(600).default(''),
+});
+
+export const DescribeSchema = z.object({
+  text: z.string().trim().min(1, 'Say what to add').max(2000),
+  sectionIds: z.array(z.string().min(1)).default([]),
 });
 
 const Day = z.string().date();

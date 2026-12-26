@@ -128,4 +128,6 @@ export const ADDED_COLUMNS = [
   // 'working' while a new item is being cleaned up and tagged, 'failed' if tagging didn't happen.
   { table: 'items', column: 'intake', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'items', column: 'intake_error', definition: "TEXT NOT NULL DEFAULT ''" },
+  // The words an item was added with, when it was described instead of photographed.
+  { table: 'items', column: 'said', definition: "TEXT NOT NULL DEFAULT ''" },
 ];

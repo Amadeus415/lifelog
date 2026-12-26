@@ -132,6 +132,35 @@ describe('Photo intake and advice', () => {
     assert.equal(ctx.services.items.getById(added.id).title, 'Rain shell');
   });
 
+  it('adds items from words, using the words as the name until they are read', async () => {
+    const work = ctx.services.sections.getByIdOrSlug('work');
+    const before = (await items()).length;
+    const res = await send('POST', '/intake/words', { text: 'sweatpants and white tee', sectionIds: [work.id] });
+    assert.equal(res.status, 202);
+    const { item: added } = (await res.json()) as { item: ItemDTO };
+    assert.deepEqual([added.title, added.intake], ['sweatpants and white tee', 'working']);
+    await ctx.services.intake.settled();
+    const all = await items();
+    assert.equal(all.length, before + 2);
+    const item = all.find((i) => i.id === added.id)!;
+    assert.deepEqual([item.title, item.brand, item.color, item.size, item.intake], ['Tidy sweatpants', 'Aritzia', 'Navy', 'M', null]);
+    assert.deepEqual(item.sections.map((s) => s.slug).sort(), ['clothes', 'work']);
+    assert.ok(all.some((i) => i.title === 'Tidy white tee' && i.intake === null));
+    assert.equal((await send('POST', '/intake/words', { text: '  ' })).status, 400);
+  });
+
+  it('keeps the words when AI is off, and reads them when asked again', async () => {
+    await send('PUT', '/ai', { enabled: false });
+    const { item: added } = (await (await send('POST', '/intake/words', { text: 'old cap' })).json()) as { item: ItemDTO };
+    await ctx.services.intake.settled();
+    const waiting = ctx.services.items.getById(added.id);
+    assert.deepEqual([waiting.title, waiting.intake], ['old cap', 'failed']);
+    await send('PUT', '/ai', { enabled: true });
+    assert.equal((await send('POST', `/items/${added.id}/fill-in`)).status, 202);
+    await ctx.services.intake.settled();
+    assert.equal(ctx.services.items.getById(added.id).title, 'Tidy old cap');
+  });
+
   it('stops asking for details once someone names the item', async () => {
     await send('PUT', '/ai', { enabled: false });
     const { id } = await upload([asset('rain-shell.jpg')]);
